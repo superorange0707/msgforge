@@ -17,7 +17,6 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.MockConsumer;
-import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.TopicPartition;
 
@@ -39,7 +38,7 @@ class KafkaTypeTest {
 
     @Test
     void theKeyHeaderBecomesTheRecordKeyAndTheRestBecomeHeaders() throws Exception {
-        MockProducer<String, String> producer = new MockProducer<>(true, new StringSerializer(), new StringSerializer());
+        MockProducer<String, String> producer = new MockProducer<>(true, null, new StringSerializer(), new StringSerializer());
         TransportType.Sender sender = KafkaType.sender(producer, new Properties());
 
         sender.send("orders", "{\"a\":1}", Map.of("key", "K-1", "trace", "t-7"));
@@ -74,7 +73,7 @@ class KafkaTypeTest {
 
     @Test
     void receivingReadsEveryPartitionFromItsEndAndClosesTheConsumer() throws Exception {
-        MockConsumer<String, String> consumer = new MockConsumer<>(OffsetResetStrategy.LATEST);
+        MockConsumer<String, String> consumer = new MockConsumer<>("latest");
         TopicPartition p0 = new TopicPartition("out", 0), p1 = new TopicPartition("out", 1);
         consumer.updatePartitions("out", List.of(new PartitionInfo("out", 0, null, null, null), new PartitionInfo("out", 1, null, null, null)));
         consumer.updateEndOffsets(Map.of(p0, 5L, p1, 0L));
@@ -98,7 +97,7 @@ class KafkaTypeTest {
         assertTrue(errors.isEmpty(), "closing is not an error");
 
         // a poll that fails is reported, where the loop used to end without a word; the consumer is still closed
-        MockConsumer<String, String> failing = new MockConsumer<>(OffsetResetStrategy.LATEST);
+        MockConsumer<String, String> failing = new MockConsumer<>("latest");
         failing.updatePartitions("out", List.of(new PartitionInfo("out", 0, null, null, null)));
         failing.updateEndOffsets(Map.of(p0, 0L));
         BlockingQueue<Exception> reported = new LinkedBlockingQueue<>();
@@ -108,12 +107,12 @@ class KafkaTypeTest {
         broken.close();
         assertTrue(failing.closed());
 
-        MockConsumer<String, String> other = new MockConsumer<>(OffsetResetStrategy.LATEST);
+        MockConsumer<String, String> other = new MockConsumer<>("latest");
         assertThrows(IllegalArgumentException.class, () -> KafkaType.subscription(other, "no-such-topic", a -> got.add(a.body()), errors::add, SOON));
         assertTrue(other.closed());
 
         // A topic the broker is still creating: unknown at the first ask, there a moment later. It is waited for.
-        MockConsumer<String, String> late = new MockConsumer<>(OffsetResetStrategy.LATEST);
+        MockConsumer<String, String> late = new MockConsumer<>("latest");
         late.updateEndOffsets(Map.of(p0, 0L));
         Thread creating = new Thread(() -> {
             try {
@@ -130,7 +129,7 @@ class KafkaTypeTest {
 
         // A broker that goes away is not reported by poll(), which only retries. After a silence the broker is asked
         // for the end offsets, and no answer ends the subscription with an error.
-        MockConsumer<String, String> gone = new MockConsumer<>(OffsetResetStrategy.LATEST) {
+        MockConsumer<String, String> gone = new MockConsumer<>("latest") {
             @Override
             public synchronized Map<TopicPartition, Long> endOffsets(java.util.Collection<TopicPartition> partitions, java.time.Duration timeout) {
                 throw new org.apache.kafka.common.errors.TimeoutException("Failed to get offsets by times in " + timeout.toMillis() + "ms");
@@ -145,7 +144,7 @@ class KafkaTypeTest {
 
         // The run does not wait for that silence: when its timeout passes with messages still awaited it asks at once.
         // Patience is a minute here, so only the question can have produced the answer.
-        MockConsumer<String, String> justGone = new MockConsumer<>(OffsetResetStrategy.LATEST) {
+        MockConsumer<String, String> justGone = new MockConsumer<>("latest") {
             @Override
             public synchronized Map<TopicPartition, Long> endOffsets(java.util.Collection<TopicPartition> partitions, java.time.Duration timeout) {
                 throw new org.apache.kafka.common.errors.TimeoutException("Failed to get offsets by times in " + timeout.toMillis() + "ms");
@@ -165,7 +164,7 @@ class KafkaTypeTest {
 
     @Test
     void anArrivalCarriesTheRecordHeadersAndItsKey() throws Exception {
-        MockConsumer<String, String> consumer = new MockConsumer<>(OffsetResetStrategy.LATEST);
+        MockConsumer<String, String> consumer = new MockConsumer<>("latest");
         TopicPartition p0 = new TopicPartition("out", 0);
         consumer.updatePartitions("out", List.of(new PartitionInfo("out", 0, null, null, null)));
         consumer.updateEndOffsets(Map.of(p0, 0L));
@@ -188,7 +187,7 @@ class KafkaTypeTest {
         assertEquals(Map.of(), second.headers());
 
 
-        MockProducer<String, String> producer = new MockProducer<>(true, new StringSerializer(), new StringSerializer());
+        MockProducer<String, String> producer = new MockProducer<>(true, null, new StringSerializer(), new StringSerializer());
         assertNull(KafkaType.sender(producer, new Properties()).sendForId("orders", "x", Map.of()), "no id a consumer could echo, so none is claimed");
     }
 
@@ -199,7 +198,7 @@ class KafkaTypeTest {
         // thread ends. The run's question was left with a thread that will never pick it up.
         java.util.concurrent.CountDownLatch inFlight = new java.util.concurrent.CountDownLatch(1), timesOut = new java.util.concurrent.CountDownLatch(1);
         TopicPartition p0 = new TopicPartition("out", 0);
-        MockConsumer<String, String> gone = new MockConsumer<>(OffsetResetStrategy.LATEST) {
+        MockConsumer<String, String> gone = new MockConsumer<>("latest") {
             @Override
             public Map<TopicPartition, Long> endOffsets(java.util.Collection<TopicPartition> partitions, java.time.Duration timeout) {
                 inFlight.countDown();
@@ -245,7 +244,7 @@ class KafkaTypeTest {
 
     @Test
     void aReceiverThatDiesOfAnErrorStillReportsItAndClosesItsConsumer() throws Exception {
-        MockConsumer<String, String> broken = new MockConsumer<>(OffsetResetStrategy.LATEST);
+        MockConsumer<String, String> broken = new MockConsumer<>("latest");
         broken.updatePartitions("out", List.of(new PartitionInfo("out", 0, null, null, null)));
         broken.updateEndOffsets(Map.of(new TopicPartition("out", 0), 0L));
         broken.schedulePollTask(() -> {

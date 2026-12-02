@@ -13,11 +13,12 @@ import org.springframework.boot.diagnostics.FailureAnalysis;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.JacksonIOException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Everything saved from the console lives in one JSON file, one section per feature, so a deployment ships a single file. */
 @Component
@@ -35,11 +36,11 @@ public class ConfigStore {
             if (saved instanceof ObjectNode o) this.root = o;
             else if (saved.isMissingNode()) this.root = json.createObjectNode();   // no file yet, or an empty one
             else throw new Invalid(this.file + " does not hold a JSON object.");
-        } catch (JsonProcessingException e) {
+        } catch (JacksonIOException e) {   // Jackson 3 reports a file it cannot read as one of its own exceptions
+            throw new UncheckedIOException("cannot read " + this.file, e.getCause());
+        } catch (JacksonException e) {
             // The line number only: the parser's own message can quote the text around the error, and that may be a password.
             throw new Invalid(this.file + " is not valid JSON (line " + e.getLocation().getLineNr() + ").");
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot read " + this.file, e);
         }
     }
 
@@ -79,6 +80,8 @@ public class ConfigStore {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new UncheckedIOException("cannot write " + file, e);
+        } catch (JacksonIOException e) {
+            throw new UncheckedIOException("cannot write " + file, e.getCause());
         }
     }
 }

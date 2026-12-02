@@ -29,7 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jms.core.JmsTemplate;
 import org.xml.sax.InputSource;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 class MsgforgeTest {
 
@@ -187,7 +187,7 @@ class MsgforgeTest {
     void connectionsPersistAndNeverReturnSecrets(@TempDir Path dir) throws Exception {
         String file = dir.resolve("msgforge.json").toString();
         TransportType type = fake((destination, body, headers) -> { });
-        Connections store = new Connections(new ConfigStore(file, new ObjectMapper()), List.of(type));
+        Connections store = new Connections(new ConfigStore(file, TestJson.MAPPER), List.of(type));
         store.list().forEach(c -> store.delete(c.id()));
 
         Connections.View saved = store.save(new Connections.Connection(null, " Broker ", "fake",
@@ -203,7 +203,7 @@ class MsgforgeTest {
         assertEquals("h1", store.get(saved.id()).settings().get("host"));
         // a reloaded store still has the secret on disk
         store.save(new Connections.Connection(saved.id(), "Broker", "fake", Map.of("host", "h2", "password", "s3cret"), List.of("Q.1")));
-        Connections reloaded = new Connections(new ConfigStore(file, new ObjectMapper()), List.of(type));
+        Connections reloaded = new Connections(new ConfigStore(file, TestJson.MAPPER), List.of(type));
         assertEquals("h2", reloaded.get(saved.id()).settings().get("host"));
         assertEquals(List.of("password"), reloaded.get(saved.id()).secretsSet());
         assertTrue(Files.readString(Path.of(file)).contains("s3cret"));
@@ -215,8 +215,8 @@ class MsgforgeTest {
         assertThrows(IllegalArgumentException.class, () -> store.save(new Connections.Connection(null, "x", "fake", Map.of(), List.of())));
         assertThrows(IllegalArgumentException.class, () -> store.save(new Connections.Connection(null, "x", "nope", Map.of(), List.of())));
         // ${NAME} is read from the environment only for names that are allowed: MSGFORGE_* and what the allow-list adds
-        Connections strict = new Connections(new ConfigStore(file, new ObjectMapper()), List.of(type));
-        Connections allowing = new Connections(new ConfigStore(file, new ObjectMapper()), List.of(type), new String[] {" PA*H ", "HO*"});
+        Connections strict = new Connections(new ConfigStore(file, TestJson.MAPPER), List.of(type));
+        Connections allowing = new Connections(new ConfigStore(file, TestJson.MAPPER), List.of(type), new String[] {" PA*H ", "HO*"});
         assertEquals("a " + System.getenv("PATH") + " b", allowing.resolve(Map.of("k", "a ${PATH} b")).get("k"));
         assertEquals(System.getenv("HOME"), allowing.resolve(Map.of("k", "${HOME}")).get("k"));
         for (String refused : List.of("${PATH}", "${HOME}", "${MSGFORGE}", "${XMSGFORGE_X}")) {
@@ -231,7 +231,7 @@ class MsgforgeTest {
         // What a view shows of a variable. By default the environment's name and nothing else: a connection or a queue
         // named after the variable that holds a password comes back as written.
         Map<String, String> environment = Map.of("MSGFORGE_ENV", "SIT", "MSGFORGE_MQ_PASSWORD", "dummy-mq-pw", "MSGFORGE_REGION", "north", "MSGFORGE_LOGIN", "dummy-login");
-        Connections kit = new Connections(new ConfigStore(dir.resolve("kit.json").toString(), new ObjectMapper()), List.of(type));
+        Connections kit = new Connections(new ConfigStore(dir.resolve("kit.json").toString(), TestJson.MAPPER), List.of(type));
         kit.env = environment::get;
         Connections.View sit = kit.save(new Connections.Connection("mq", "${MSGFORGE_ENV}", "fake", Map.of("host", "h", "password", "${MSGFORGE_MQ_PASSWORD}"),
                 List.of("ROUTER.${MSGFORGE_ENV}.IN", "${MSGFORGE_MQ_PASSWORD}", "Q.${MSGFORGE_REGION}", "${MSGFORGE_ENV}.${MSGFORGE_MQ_PASSWORD}")));
@@ -244,7 +244,7 @@ class MsgforgeTest {
         // Listed in MSGFORGE_SHOW, a variable is shown, unless some connection keeps a secret in it: a slip in that list
         // does not hand out a password. A setting its type does not declare counts as a secret. A name that says
         // it is a password is never shown, listed or not.
-        Connections wide = new Connections(new ConfigStore(dir.resolve("wide.json").toString(), new ObjectMapper()), List.of(type), new String[0],
+        Connections wide = new Connections(new ConfigStore(dir.resolve("wide.json").toString(), TestJson.MAPPER), List.of(type), new String[0],
                 new String[] {" MSGFORGE_REGION ", "MSGFORGE_LOGIN", "MSGFORGE_MQ_PASSWORD", "MSGFORGE_ENV"});
         wide.env = environment::get;
         String a = wide.save(new Connections.Connection(null, "${MSGFORGE_REGION} ${MSGFORGE_LOGIN}", "fake", Map.of("host", "${MSGFORGE_REGION}"), List.of("Q.${MSGFORGE_REGION}"))).id();
@@ -257,7 +257,7 @@ class MsgforgeTest {
         Files.writeString(dir.resolve("hand.json"), """
                 {"connections":[{"id":"a","name":"${MSGFORGE_ENV} ${MSGFORGE_REGION}","type":"fake","settings":{"host":"h","tokne":"${MSGFORGE_ENV}"}},
                                 {"id":"b","name":"${MSGFORGE_REGION}","type":"gone","settings":{"host":"${MSGFORGE_REGION}"},"destinations":["${MSGFORGE_REGION}"]}]}""");
-        Connections hand = new Connections(new ConfigStore(dir.resolve("hand.json").toString(), new ObjectMapper()), List.of(type), new String[0],
+        Connections hand = new Connections(new ConfigStore(dir.resolve("hand.json").toString(), TestJson.MAPPER), List.of(type), new String[0],
                 new String[] {"MSGFORGE_REGION", "MSGFORGE_ENV"});
         hand.env = environment::get;
         assertEquals("${MSGFORGE_ENV} ${MSGFORGE_REGION}", hand.get("a").title());
@@ -277,14 +277,14 @@ class MsgforgeTest {
                         new IllegalStateException("password was " + settings.get("password").split(" ")[1].toUpperCase()));
             }
         };
-        Exception refused = assertThrows(IllegalStateException.class, () -> new Connections(new ConfigStore(file, new ObjectMapper()), List.of(quoting), new String[] {"PATH"})
+        Exception refused = assertThrows(IllegalStateException.class, () -> new Connections(new ConfigStore(file, TestJson.MAPPER), List.of(quoting), new String[] {"PATH"})
                 .test(new Connections.Connection(null, "x", "fake", Map.of("host", "first one, to:${PATH} ,third", "password", "pw-123 Horse"), List.of())));
         String text = refused.getMessage();
         assertFalse(text.toLowerCase().contains(firstDir.toLowerCase()) || text.toLowerCase().contains("horse"), text);
         assertTrue(text.contains("${PATH}") && text.contains("password was ***"), text);
         assertTrue(refused.getCause() == null, "the original exception, with the values in it, is not passed along");
         // a variable that is not allowed is never opened with at all
-        assertThrows(IllegalArgumentException.class, () -> new Connections(new ConfigStore(file, new ObjectMapper()), List.of(quoting))
+        assertThrows(IllegalArgumentException.class, () -> new Connections(new ConfigStore(file, TestJson.MAPPER), List.of(quoting))
                 .test(new Connections.Connection(null, "x", "fake", Map.of("host", "${PATH}"), List.of())));
     }
 
@@ -293,7 +293,7 @@ class MsgforgeTest {
         Path file = dir.resolve("msgforge.json");
         for (String broken : List.of("{\"connections\": [\n  {\"password\": \"s3cret\" oops", "[1, 2]")) {
             Files.writeString(file, broken);
-            ConfigStore.Invalid e = assertThrows(ConfigStore.Invalid.class, () -> new ConfigStore(file.toString(), new ObjectMapper()));
+            ConfigStore.Invalid e = assertThrows(ConfigStore.Invalid.class, () -> new ConfigStore(file.toString(), TestJson.MAPPER));
             assertTrue(e.getMessage().startsWith(file.toString()), e.getMessage());
             assertFalse(e.getMessage().contains("s3cret"), "the parser's quote of the file is not passed on");
             assertEquals(broken, Files.readString(file));
@@ -301,7 +301,7 @@ class MsgforgeTest {
             assertTrue(shown.contains("Fix the file or remove it"), shown);
         }
         Files.writeString(file, "");
-        ConfigStore empty = new ConfigStore(file.toString(), new ObjectMapper());
+        ConfigStore empty = new ConfigStore(file.toString(), TestJson.MAPPER);
         empty.write("connections", List.of());
         assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
     }
@@ -359,7 +359,7 @@ class MsgforgeTest {
         try (ActiveMQConnectionFactory cf = new ActiveMQConnectionFactory("vm://0")) {
             // a new sender per open, as a real type gives: test() closes the one it opened, and each run closes its own
             List<JmsSender> opened = new java.util.concurrent.CopyOnWriteArrayList<>();
-            ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper());
+            ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER);
             Connections store = new Connections(config, List.of(fake(() -> {
                 JmsSender sender = new JmsSender(cf);
                 opened.add(sender);
@@ -458,7 +458,7 @@ class MsgforgeTest {
 
         // Opening builds a real producer, here one that logs in. The login module is named in the configuration and
         // looked up through the thread's context class loader, so this fails unless Connections has put the plugin's loader there.
-        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(kafka));
+        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(kafka));
         String id = store.save(new Connections.Connection(null, "Kafka", "kafka",
                 Map.of("bootstrap", "127.0.0.1:1", "securityProtocol", "SASL_PLAINTEXT", "user", "u", "password", "p"), List.of("topic"))).id();
         ClassLoader before = Thread.currentThread().getContextClassLoader();
@@ -497,7 +497,7 @@ class MsgforgeTest {
 
     @Test
     void aScenarioMixesTemplatesInExactSharesAndIsSaved(@TempDir Path dir) throws Exception {
-        ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper());
+        ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER);
         Connections store = new Connections(config, List.of(fake((destination, body, headers) -> { })));
         String id = store.save(new Connections.Connection(null, "Sink", "fake", Map.of("host", "x"), List.of("Q"))).id();
         Runs runs = new Runs(packs, engine, store);
@@ -563,7 +563,7 @@ class MsgforgeTest {
     @Test
     void aCorrectRouterPasses(@TempDir Path dir) throws Exception {
         DryRunType dry = new DryRunType();
-        ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper());
+        ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER);
         Runs runs = new Runs(packs, engine, new Connections(config, List.of(dry)));
         Scenarios scenarios = new Scenarios(config, runs);
         Scenarios.Scenario saved = scenarios.save(new Scenarios.Scenario(null, "Routing", SEVEN_ORDERS_THREE_SHIPMENTS, List.of(IN), null, 10, 0, null, 5, null));
@@ -583,7 +583,7 @@ class MsgforgeTest {
     @Test
     void aRouterThatMisroutesOrDropsFails(@TempDir Path dir) throws Exception {
         DryRunType dry = new DryRunType();
-        Runs runs = new Runs(packs, engine, new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(dry)));
+        Runs runs = new Runs(packs, engine, new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(dry)));
 
         try (TransportType.Subscription sut = router(dry, body -> "OUT.ORDERS")) {
             Runs.View run = finished(runs, runs.start(mix(60)).id());   // everything arrived somewhere, so it does not wait out the minute
@@ -618,7 +618,7 @@ class MsgforgeTest {
 
     @Test
     void expectationsAreCheckedBeforeARunStarts(@TempDir Path dir) throws Exception {
-        ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper());
+        ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER);
         Connections store = new Connections(config, List.of(new DryRunType(), fake((destination, body, headers) -> { })));
         String sendOnly = store.save(new Connections.Connection(null, "Sink", "fake", Map.of("host", "x"), List.of("Q"))).id();
         Runs runs = new Runs(packs, engine, store);
@@ -659,7 +659,7 @@ class MsgforgeTest {
         Files.writeString(dir.resolve("old.json"), """
                 {"scenarios":[{"id":"old","name":"Old","parts":[{"pack":"demo","template":"order.json","weight":1,"vars":{}}],
                   "targets":[{"connection":"dry-run","destination":"Q"}],"mode":"spread","count":2,"rate":0.0,"headers":{}}]}""");
-        ConfigStore old = new ConfigStore(dir.resolve("old.json").toString(), new ObjectMapper());
+        ConfigStore old = new ConfigStore(dir.resolve("old.json").toString(), TestJson.MAPPER);
         Runs oldRuns = new Runs(packs, engine, new Connections(old, List.of(new DryRunType())));
         Runs.View plain = finished(oldRuns, new Scenarios(old, oldRuns).run("old").id());
         assertEquals(Runs.Status.DONE, plain.status());
@@ -705,7 +705,7 @@ class MsgforgeTest {
                     return new JmsReceiver(cf, destination, onMessage, onError);
                 }
             };
-            Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(overJms));
+            Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(overJms));
             String id = store.save(new Connections.Connection(null, "Artemis", "jms", Map.of(), List.of())).id();
             Runs runs = new Runs(packs, engine, store);
             Runs.View run = finished(runs, runs.start(new Runs.Request(null, null, null, null, 20, 0, null,
@@ -736,7 +736,7 @@ class MsgforgeTest {
     @Test
     void cancellingWakesASlowRunAndARunningOneIsNeverPushedOutOfTheList(@TempDir Path dir) throws Exception {
         Recording sender = new Recording();
-        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(fake(sender)));
+        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(fake(sender)));
         String id = store.save(new Connections.Connection(null, "Sink", "fake", Map.of("host", "x"), List.of("Q"))).id();
         Runs runs = new Runs(packs, engine, store);
 
@@ -783,7 +783,7 @@ class MsgforgeTest {
                 return subscriptionsClosed::incrementAndGet;
             }
         };
-        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(failing));
+        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(failing));
         String id = store.save(new Connections.Connection(null, "Sink", "fake", Map.of(), List.of("Q"))).id();
         Runs runs = new Runs(packs, engine, store);
         Runs.Request verified = new Runs.Request(null, null, null, null, 5, 0, null, "demo", "order.json", "m{{seq}} {{uuid}}", null, id, "Q", new Runs.Target(id, "OUT"), 60, null);
@@ -863,7 +863,7 @@ class MsgforgeTest {
     @Test
     void seqCountsFromOneInEveryRun(@TempDir Path dir) throws Exception {
         Recording sender = new Recording();
-        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(fake(sender)));
+        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(fake(sender)));
         String id = store.save(new Connections.Connection(null, "Sink", "fake", Map.of("host", "x"), List.of("Q"))).id();
         Runs runs = new Runs(packs, engine, store);
 
@@ -879,7 +879,7 @@ class MsgforgeTest {
     @Test
     void anArrivalIsTheMessageWithTheLongestTokenItContains(@TempDir Path dir) throws Exception {
         DryRunType dry = new DryRunType();
-        Runs runs = new Runs(packs, engine, new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(dry)));
+        Runs runs = new Runs(packs, engine, new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(dry)));
         // Tokens message-1 to message-24: message-1 is inside message-10 to message-19, message-2 inside message-20 to message-24.
         Runs.Request numbered = new Runs.Request(null, List.of(
                 new Runs.Part("demo", "a", "A message-{{k=seq}}", 1, null, new Runs.Target("dry-run", "OUT.A")),
@@ -917,7 +917,7 @@ class MsgforgeTest {
     @Test
     void aTokenTooShortToBeTrustedIsRefused(@TempDir Path dir) throws Exception {
         DryRunType dry = new DryRunType();
-        Runs runs = new Runs(packs, engine, new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(dry)));
+        Runs runs = new Runs(packs, engine, new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(dry)));
         // Bodies with other digits in them. Matched by the counter, the 1 of message 1 is also in every "11:13":
         // with all of A lost, half of B's arrivals were taken for A's and reported as misrouted.
         Function<String, Runs.Request> at1113 = match -> new Runs.Request(null, List.of(
@@ -949,7 +949,7 @@ class MsgforgeTest {
     @Test
     void aMatchThatCannotTellMessagesApartIsRefused(@TempDir Path dir) throws Exception {
         Recording sender = new Recording();
-        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(new DryRunType(), fake(sender)));
+        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(new DryRunType(), fake(sender)));
         String sink = store.save(new Connections.Connection(null, "Sink", "fake", Map.of("host", "x"), List.of("Q"))).id();
         Function<String, Runs.Request> matching = match -> new Runs.Request(null, null, null, null, 5, 0, null,
                 "demo", "order.json", null, null, sink, "Q", new Runs.Target("dry-run", "NOBODY.FORWARDS.HERE"), 1, match);
@@ -976,7 +976,7 @@ class MsgforgeTest {
 
     @Test
     void emptyEntriesAndRatesTooSmallToTimeAreRefused(@TempDir Path dir) throws Exception {
-        ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper());
+        ConfigStore config = new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER);
         Runs runs = new Runs(packs, engine, new Connections(config, List.of(new DryRunType())));
         Scenarios scenarios = new Scenarios(config, runs);
         List<Runs.Part> parts = List.of(new Runs.Part("demo", "order.json", null, 1, null, null));
@@ -1037,7 +1037,7 @@ class MsgforgeTest {
                 };
             }
         };
-        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(silent, new DryRunType()));
+        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(silent, new DryRunType()));
         String id = store.save(new Connections.Connection(null, "Broker", "fake", Map.of("password", "s3cret"), List.of("Q"))).id();
         Runs runs = new Runs(packs, engine, store);
         Runs.Request oneSecond = new Runs.Request(null, null, null, null, 3, 0, null, "demo", "order.json", null, null, id, "Q", new Runs.Target(id, "OUT"), 1, null);
@@ -1096,7 +1096,7 @@ class MsgforgeTest {
 
     @Test
     void copyingToTwoPlacesThatAreBothExpectedIsRefused(@TempDir Path dir) throws Exception {
-        Runs runs = new Runs(packs, engine, new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(new DryRunType())));
+        Runs runs = new Runs(packs, engine, new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(new DryRunType())));
         Runs.Target a = new Runs.Target("dry-run", "A"), b = new Runs.Target("dry-run", "B"), c = new Runs.Target("dry-run", "C");
         List<Runs.Part> twoKinds = List.of(new Runs.Part("demo", "order.json", null, 1, null, a), new Runs.Part("demo", "shipment.xml", null, 1, null, b));
         Function<List<Runs.Target>, Runs.Request> copiedTo = targets ->

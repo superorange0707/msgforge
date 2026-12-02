@@ -14,7 +14,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 /** Several environments in one msgforge: each a connection with its own names for its queues, chosen per run. */
 class EnvironmentsTest {
@@ -34,7 +34,7 @@ class EnvironmentsTest {
             "MSGFORGE_SIT_PASSWORD", "dummy-pw", "MSGFORGE_SIT_IN", "SIT.IN", "MSGFORGE_UAT_HOST", "mq-uat-1(1414)");
 
     private static Connections connections(Path file, String... show) {
-        Connections c = new Connections(new ConfigStore(file.toString(), new ObjectMapper()), List.of(FAKE, new DryRunType()), new String[0], show);
+        Connections c = new Connections(new ConfigStore(file.toString(), TestJson.MAPPER), List.of(FAKE, new DryRunType()), new String[0], show);
         c.env = ENV::get;
         return c;
     }
@@ -114,7 +114,7 @@ class EnvironmentsTest {
                 throw new java.io.IOException("no " + s.get("host") + " for " + s.get("user") + " with " + s.get("password"));
             }
         };
-        Connections store = new Connections(new ConfigStore(dir.resolve("msgforge.json").toString(), new ObjectMapper()), List.of(quoting), new String[0],
+        Connections store = new Connections(new ConfigStore(dir.resolve("msgforge.json").toString(), TestJson.MAPPER), List.of(quoting), new String[0],
                 new String[] {"MSGFORGE_*_HOST", "MSGFORGE_SIT_PASSWORD"});
         store.env = ENV::get;
         String id = store.save(new Connections.Connection(null, "SIT", "fake",
@@ -127,7 +127,7 @@ class EnvironmentsTest {
     @Test
     void aBroadShowPatternNeverHandsOutASecret(@TempDir Path dir) {
         Map<String, String> env = Map.of("MSGFORGE_UNUSED_TOKEN", "tok-123", "MSGFORGE_api_key", "k-1", "MSGFORGE_LOGIN_VALUE", "pw-9", "MSGFORGE_REGION", "north");
-        Connections store = new Connections(new ConfigStore(dir.resolve("msgforge.json").toString(), new ObjectMapper()), List.of(FAKE), new String[0], new String[] {"*"});
+        Connections store = new Connections(new ConfigStore(dir.resolve("msgforge.json").toString(), TestJson.MAPPER), List.of(FAKE), new String[0], new String[] {"*"});
         store.env = env::get;
         // named like a secret: never shown, though nothing uses it as one
         String a = store.save(new Connections.Connection(null, "${MSGFORGE_UNUSED_TOKEN} ${MSGFORGE_api_key}", "fake", Map.of("host", "${MSGFORGE_REGION}"), List.of())).id();
@@ -203,7 +203,7 @@ class EnvironmentsTest {
                                 {"id":"uat","name":"UAT","type":"dry-run","settings":{},"destinations":["${Reject}"],"vars":{"Reject":"UAT.REJECT"}}],
                  "monitors":[{"id":"m-sit","name":"Rejected","connection":"sit","destination":"${Reject}"},
                              {"id":"m-uat","name":"Rejected","connection":"uat","destination":"${Reject}","start":false}]}""");
-        ConfigStore config = new ConfigStore(file.toString(), new ObjectMapper());
+        ConfigStore config = new ConfigStore(file.toString(), TestJson.MAPPER);
         DryRunType dry = new DryRunType();
         Connections store = new Connections(config, List.of(dry));
         Monitors monitors = new Monitors(store, config);

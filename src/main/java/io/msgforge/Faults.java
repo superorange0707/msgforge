@@ -21,14 +21,14 @@ import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.StreamWriteFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.JsonNodeFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Makes a message invalid on purpose, to see what the system under test does with one.
@@ -54,8 +54,8 @@ final class Faults {
     public record Spec(double percent, List<String> kinds, Runs.Target expect) {}
 
     // Number text is kept as written (10.50 stays 10.50), so only the faulted field differs from what was rendered.
-    private static final ObjectMapper JSON = JsonMapper.builder().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES).enable(JsonGenerator.Feature.WRITE_BIGDECIMAL_AS_PLAIN).build();
+    private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES).enable(StreamWriteFeature.WRITE_BIGDECIMAL_AS_PLAIN).build();
 
     private Faults() {
     }
@@ -132,10 +132,10 @@ final class Faults {
 
     private static void slots(JsonNode node, List<Slot> out) {
         if (node instanceof ObjectNode object) {
-            object.fieldNames().forEachRemaining(name -> {
+            for (String name : object.propertyNames()) {
                 out.add(new Slot(object, name, -1));
                 slots(object.get(name), out);
-            });
+            }
         } else if (node instanceof ArrayNode array) {
             for (int i = 0; i < array.size(); i++) {
                 out.add(new Slot(array, null, i));
@@ -159,7 +159,7 @@ final class Faults {
             ((ObjectNode) slot.parent()).remove(slot.field());
         } else {
             JsonNode was = value(slot);
-            JsonNode now = was.isTextual() ? JSON.getNodeFactory().numberNode(random.nextInt(90_000) + 10_000) : JSON.getNodeFactory().textNode("not-a-" + (was.isNumber() ? "number" : was.isBoolean() ? "boolean" : "value"));
+            JsonNode now = was.isString() ? JSON.getNodeFactory().numberNode(random.nextInt(90_000) + 10_000) : JSON.getNodeFactory().stringNode("not-a-" + (was.isNumber() ? "number" : was.isBoolean() ? "boolean" : "value"));
             if (slot.field() != null) ((ObjectNode) slot.parent()).set(slot.field(), now);
             else ((ArrayNode) slot.parent()).set(slot.index(), now);
         }

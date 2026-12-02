@@ -14,7 +14,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.xml.sax.InputSource;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 class RecogniserTest {
 
@@ -185,12 +185,12 @@ class RecogniserTest {
         Recogniser.Result fromJson = recogniser.recognise(json, Map.of(), false);
         assertEquals(5, fromJson.replacements().size(), fromJson.replacements().toString());
         String renderedJson = engine.render(fromJson.template(), Map.of(), Map.of());
-        ObjectMapper mapper = new ObjectMapper();
+        ObjectMapper mapper = TestJson.MAPPER;
         var before = mapper.readTree(json);
         var after = mapper.readTree(renderedJson);
         assertEquals(before.get("items"), after.get("items"));
         assertEquals(before.get("customer").get("name"), after.get("customer").get("name"));
-        assertEquals("/orders/" + after.get("orderId").asText(), after.get("self").asText(), "one id, in both places");
+        assertEquals("/orders/" + after.get("orderId").asString(), after.get("self").asString(), "one id, in both places");
         assertEquals(withoutTheVariableParts(json), withoutTheVariableParts(renderedJson));
         assertTrue(renderedJson.contains("\"total\": 44.98, \"currency\": \"EUR\""));
 

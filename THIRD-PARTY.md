@@ -8,13 +8,15 @@ In the zip, `licenses/` holds the licence and notice files those jars bring with
 
 | Jars | Project | Licence |
 |---|---|---|
-| `spring-boot`, `spring-boot-autoconfigure`, and what the Spring Boot build adds to the application jar: its loader classes and `spring-boot-jarmode-tools` | Spring Boot | Apache-2.0 |
-| `spring-aop`, `spring-beans`, `spring-context`, `spring-core`, `spring-expression`, `spring-jcl`, `spring-jms`, `spring-messaging`, `spring-tx`, `spring-web`, `spring-webmvc` | Spring Framework | Apache-2.0 |
+| `spring-boot`, `spring-boot-autoconfigure`, `spring-boot-http-converter`, `spring-boot-jackson`, `spring-boot-servlet`, `spring-boot-tomcat`, `spring-boot-web-server`, `spring-boot-webmvc`, and what the Spring Boot build adds to the application jar: its loader classes and `spring-boot-jarmode-tools` | Spring Boot | Apache-2.0 |
+| `spring-aop`, `spring-beans`, `spring-context`, `spring-core`, `spring-expression`, `spring-jms`, `spring-messaging`, `spring-tx`, `spring-web`, `spring-webmvc` | Spring Framework | Apache-2.0 |
 | `tomcat-embed-core`, `tomcat-embed-el`, `tomcat-embed-websocket` | Apache Tomcat | Apache-2.0; `tomcat-embed-core` lists its other parts in its own licence file |
-| `jackson-annotations`, `jackson-core`, `jackson-databind`, `jackson-datatype-jdk8`, `jackson-datatype-jsr310`, `jackson-module-parameter-names` | Jackson | Apache-2.0; `jackson-core` includes FastDoubleParser (MIT) |
+| `jackson-core`, `jackson-databind` (Jackson 3), `jackson-annotations` | Jackson | Apache-2.0; `jackson-core` includes FastDoubleParser and Schubfach (both MIT), their licence files are in the jar |
+| `commons-logging` | Apache Commons Logging | Apache-2.0 |
 | `micrometer-commons`, `micrometer-observation` | Micrometer | Apache-2.0 |
 | `log4j-api`, `log4j-to-slf4j` | Apache Log4j | Apache-2.0 |
 | `snakeyaml` | SnakeYAML | Apache-2.0 |
+| `jspecify` | JSpecify annotations | Apache-2.0 |
 | `slf4j-api`, `jul-to-slf4j` | SLF4J | MIT |
 | `logback-classic`, `logback-core` | Logback | EPL-2.0 or LGPL-2.1; carried here under the Eclipse Public License 2.0, <https://www.eclipse.org/legal/epl-v20.html>. Source code: <https://github.com/qos-ch/logback> |
 | `jakarta.jms-api`, `jakarta.annotation-api` | Jakarta Messaging, Jakarta Annotations | EPL-2.0 or GPL-2.0 with Classpath exception; carried here under the Eclipse Public License 2.0. Each jar's notice file says where its source code is |
@@ -50,7 +52,7 @@ The IBM MQ client is the property of IBM (Licensed Materials - Property of IBM, 
 | Jars | Project | Licence |
 |---|---|---|
 | `qpid-jms-client`, `proton-j` | Apache Qpid JMS, Apache Qpid Proton-J | Apache-2.0 |
-| `netty-buffer`, `netty-codec`, `netty-codec-http`, `netty-common`, `netty-handler`, `netty-resolver`, `netty-transport`, `netty-transport-native-unix-common` | Netty | Apache-2.0; its notice, which lists the code it includes, is below |
+| `netty-buffer`, `netty-codec-base`, `netty-codec-compression`, `netty-codec-http`, `netty-common`, `netty-handler`, `netty-resolver`, `netty-transport`, `netty-transport-native-unix-common` | Netty | Apache-2.0; its notice, which lists the code it includes, is below |
 
 ## In the Amazon SQS plugin (`plugins/msgforge-sqs-*.jar`)
 
@@ -79,10 +81,11 @@ The release does not carry this plugin; `./gradlew :extensions:pulsar:installPlu
 | `opentelemetry-api`, `opentelemetry-api-incubator`, `opentelemetry-common`, `opentelemetry-context` | OpenTelemetry Java | Apache-2.0 |
 | `validation-api` | Bean Validation API | Apache-2.0 |
 | `jackson-annotations` | Jackson | Apache-2.0 |
+| `jspecify` | JSpecify annotations | Apache-2.0 |
 
 ## In the container image
 
-The image is built on `eclipse-temurin:17-jre`; the Java runtime and the operating system in it come with their own licences, inside the image.
+The image is built on `eclipse-temurin:21-jre`; the Java runtime and the operating system in it come with their own licences, inside the image.
 
 ## Licence texts and notices no jar brings
 
@@ -316,9 +319,10 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Netty (notice, version 4.1.135.Final)
+### Netty (notice, version 4.2.20.Final)
 
 ```
+
                             The Netty Project
                             =================
 
@@ -582,4 +586,19 @@ decompression for Java., which can be obtained at:
     * license/LICENSE.brotli4j.txt (Apache License 2.0)
   * HOMEPAGE:
     * https://github.com/hyperxpro/Brotli4j
+
+This product is statically linked against Quiche.
+
+ * LICENSE:
+    * license/LICENSE.quiche.txt (BSD2)
+  * HOMEPAGE:
+    * https://github.com/cloudflare/quiche
+
+
+This product is statically linked against boringssl.
+
+  * LICENSE
+    * license/LICENSE.boringssl.txt (Apache License 2.0)
+  * HOMEPAGE:
+    * https://boringssl.googlesource.com/boringssl/
 ```

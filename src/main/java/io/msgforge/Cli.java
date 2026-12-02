@@ -19,10 +19,11 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * msgforge without the console: run a saved scenario and exit with its verdict, for a pipeline.
@@ -40,7 +41,7 @@ final class Cli {
     static final int PASSED = 0, FAILED = 1, ERROR = 2;
 
     private final PrintStream out;
-    private final ObjectMapper json = new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    private final ObjectMapper json = JsonMapper.builderWithJackson2Defaults().disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
 
     private Cli(PrintStream out) {
         this.out = out;
@@ -135,7 +136,7 @@ final class Cli {
             List<JsonNode> scenarios = backend.scenarios();
             if (command.equals("list")) {
                 if (scenarios.isEmpty()) out.println("No scenarios saved.");
-                for (JsonNode s : scenarios) out.println(s.path("id").asText() + "  " + s.path("name").asText());
+                for (JsonNode s : scenarios) out.println(s.path("id").asString() + "  " + s.path("name").asString());
                 return PASSED;
             }
             return run(backend, find(scenarios, scenario), overrides, reportFile, saveDir);
@@ -159,18 +160,18 @@ final class Cli {
 
     /** An id first, then an exact name. Two scenarios of the same name are not guessed between. */
     private static JsonNode find(List<JsonNode> scenarios, String wanted) {
-        for (JsonNode s : scenarios) if (s.path("id").asText().equals(wanted)) return s;
-        List<JsonNode> named = scenarios.stream().filter(s -> s.path("name").asText().equals(wanted)).toList();
+        for (JsonNode s : scenarios) if (s.path("id").asString().equals(wanted)) return s;
+        List<JsonNode> named = scenarios.stream().filter(s -> s.path("name").asString().equals(wanted)).toList();
         if (named.size() == 1) return named.get(0);
         if (named.isEmpty()) throw new IllegalArgumentException("No scenario named " + wanted + ". bin/msgforge list shows the saved ones.");
         throw new IllegalArgumentException(named.size() + " scenarios are named " + wanted + ". Use the id of one: "
-                + String.join(", ", named.stream().map(s -> s.path("id").asText()).toList()));
+                + String.join(", ", named.stream().map(s -> s.path("id").asString()).toList()));
     }
 
     private int run(Backend backend, JsonNode scenario, Scenarios.Overrides overrides, Path report, Path saveDir) throws Exception {
-        String name = scenario.path("name").asText();
+        String name = scenario.path("name").asString();
         JsonNode run = backend.start(scenario, overrides);
-        String id = run.path("id").asText();
+        String id = run.path("id").asString();
         out.println("Scenario " + name + ": run " + id + ", " + plan(run));
         // A pipeline that is cancelled stops the JVM; the run on a server would otherwise carry on.
         Thread cancel = new Thread(() -> backend.cancel(id));
@@ -180,10 +181,10 @@ final class Cli {
         while (true) {
             run = backend.run(id);
             // the status is what a run sets last when it ends, so a view that says it ended has everything else too
-            boolean ended = !List.of("RUNNING", "VERIFYING").contains(run.path("status").asText());
+            boolean ended = !List.of("RUNNING", "VERIFYING").contains(run.path("status").asString());
             long handled = run.path("sent").asLong() + run.path("failed").asLong();
-            if (!run.path("status").asText().equals(status) || (System.nanoTime() - lastPrint > 2_000_000_000L && handled != done) || ended) {
-                status = run.path("status").asText();
+            if (!run.path("status").asString().equals(status) || (System.nanoTime() - lastPrint > 2_000_000_000L && handled != done) || ended) {
+                status = run.path("status").asString();
                 done = handled;
                 lastPrint = System.nanoTime();
                 out.println("  " + status.toLowerCase() + ", " + progress(run));
@@ -194,15 +195,15 @@ final class Cli {
         Runtime.getRuntime().removeShutdownHook(cancel);
 
         for (JsonNode c : run.path("checks")) out.println("  " + (passed(c) ? "PASS " : "FAIL ") + checkName(c) + ": " + counts(c));
-        for (JsonNode e : run.path("errors")) out.println("  " + e.path("count").asLong() + " x " + e.path("message").asText());
+        for (JsonNode e : run.path("errors")) out.println("  " + e.path("count").asLong() + " x " + e.path("message").asString());
         JsonNode latency = run.path("latency");
         if (latency.isObject()) {
-            out.println("  " + run.path("actualRate").asText() + " a second on average over " + run.path("elapsedMs").asLong() / 1000.0 + " s, send p50 "
-                    + latency.path("p50").asText() + " ms, p95 " + latency.path("p95").asText() + " ms, p99 " + latency.path("p99").asText() + " ms, seed " + run.path("seed").asText());
+            out.println("  " + run.path("actualRate").asString() + " a second on average over " + run.path("elapsedMs").asLong() / 1000.0 + " s, send p50 "
+                    + latency.path("p50").asString() + " ms, p95 " + latency.path("p95").asString() + " ms, p99 " + latency.path("p99").asString() + " ms, seed " + run.path("seed").asString());
         }
-        String verdict = run.path("verdict").asText(null);
+        String verdict = run.path("verdict").asString(null);
         int code = !status.equals("DONE") ? ERROR : "FAIL".equals(verdict) ? FAILED : PASSED;
-        out.println(code == ERROR ? status + ": " + run.path("error").asText("") : verdict != null ? verdict : "DONE (nothing to verify)");
+        out.println(code == ERROR ? status + ": " + run.path("error").asString("") : verdict != null ? verdict : "DONE (nothing to verify)");
         if (report != null) writeReport(report, name, run);
         if (saveDir != null) {
             for (String format : Reports.FORMATS) {
@@ -218,7 +219,7 @@ final class Cli {
         long count = run.path("count").asLong();
         int duration = run.path("durationSeconds").asInt(0);
         return (count > 0 ? count + " messages" : "no number of messages") + (duration > 0 ? ", for " + duration + " s at most" : count > 0 ? "" : ", until stopped")
-                + (run.path("rate").isNumber() ? ", " + run.path("rate").asText() + " a second" : "");
+                + (run.path("rate").isNumber() ? ", " + run.path("rate").asString() + " a second" : "");
     }
 
     private static String progress(JsonNode run) {
@@ -231,7 +232,7 @@ final class Cli {
     }
 
     private static String checkName(JsonNode c) {
-        return c.path("template").asText() + (c.path("invalid").asBoolean() ? " (invalid)" : "") + " → " + c.path("expected").asText();
+        return c.path("template").asString() + (c.path("invalid").asBoolean() ? " (invalid)" : "") + " → " + c.path("expected").asString();
     }
 
     private static String counts(JsonNode c) {
@@ -260,13 +261,13 @@ final class Cli {
     // ---- JUnit XML: one testsuite per run, one testcase per check, or one for the run when it has none
 
     private void writeReport(Path file, String name, JsonNode run) throws IOException {
-        double seconds = Duration.between(Instant.parse(run.path("startedAt").asText()), Instant.parse(run.path("finishedAt").asText())).toMillis() / 1000.0;
+        double seconds = Duration.between(Instant.parse(run.path("startedAt").asString()), Instant.parse(run.path("finishedAt").asString())).toMillis() / 1000.0;
         List<String> cases = new ArrayList<>();
         int failures = 0, errors = 0;
-        String status = run.path("status").asText();
+        String status = run.path("status").asString();
         if (!status.equals("DONE")) {
             errors++;
-            cases.add(testcase(name, seconds, "<error message=\"" + xml(status + ": " + run.path("error").asText("")) + "\"/>"));
+            cases.add(testcase(name, seconds, "<error message=\"" + xml(status + ": " + run.path("error").asString("")) + "\"/>"));
         } else {
             for (JsonNode c : run.path("checks")) {
                 if (!passed(c)) failures++;
@@ -334,7 +335,7 @@ final class Cli {
             }
 
             public JsonNode start(JsonNode scenario, Scenarios.Overrides overrides) {
-                return json.valueToTree(scenarios.run(scenario.path("id").asText(), overrides));
+                return json.valueToTree(scenarios.run(scenario.path("id").asString(), overrides));
             }
 
             public JsonNode run(String id) {
@@ -364,12 +365,12 @@ final class Cli {
                 JsonNode answer;
                 try {
                     answer = response.body().isBlank() ? json.missingNode() : json.readTree(response.body());
-                } catch (com.fasterxml.jackson.core.JsonProcessingException e) {   // a login page, a proxy's error page
+                } catch (tools.jackson.core.JacksonException e) {   // a login page, a proxy's error page
                     throw new IllegalStateException(url + " answered " + response.statusCode()
                             + " with something that is not msgforge's answer; a proxy that asks for a login may be in front of it");
                 }
                 if (response.statusCode() != 200) {
-                    throw new IllegalStateException(url + " answered " + response.statusCode() + ": " + answer.path("error").asText(response.body()));
+                    throw new IllegalStateException(url + " answered " + response.statusCode() + ": " + answer.path("error").asString(response.body()));
                 }
                 return answer;
             }
@@ -389,12 +390,12 @@ final class Cli {
             String environment(String wanted) throws Exception {
                 List<JsonNode> all = new ArrayList<>();
                 call("GET", "/api/connections", null).forEach(all::add);
-                for (JsonNode c : all) if (c.path("id").asText().equals(wanted)) return wanted;
-                List<String> named = all.stream().filter(c -> c.path("name").asText().equalsIgnoreCase(wanted) || c.path("title").asText().equalsIgnoreCase(wanted))
-                        .map(c -> c.path("id").asText()).toList();
+                for (JsonNode c : all) if (c.path("id").asString().equals(wanted)) return wanted;
+                List<String> named = all.stream().filter(c -> c.path("name").asString().equalsIgnoreCase(wanted) || c.path("title").asString().equalsIgnoreCase(wanted))
+                        .map(c -> c.path("id").asString()).toList();
                 if (named.size() == 1) return named.get(0);
                 if (named.isEmpty()) throw new IllegalArgumentException("No environment " + wanted + " on " + url + ". There are: "
-                        + String.join(", ", all.stream().map(c -> c.path("id").asText() + " (" + c.path("title").asText(c.path("name").asText()) + ")").toList()));
+                        + String.join(", ", all.stream().map(c -> c.path("id").asString() + " (" + c.path("title").asString(c.path("name").asString()) + ")").toList()));
                 throw new IllegalArgumentException(named.size() + " environments on " + url + " are called " + wanted + ". Use the id of one: " + String.join(", ", named));
             }
 
@@ -407,8 +408,8 @@ final class Cli {
             /** The scenario as a run request, which is what the server does with it too; this way the options fit in. */
             public JsonNode start(JsonNode scenario, Scenarios.Overrides o) throws Exception {
                 if (o.environment() != null) scenario = json.valueToTree(Scenarios.on(json.treeToValue(scenario, Scenarios.Scenario.class), environment(o.environment())));
-                ObjectNode request = scenario.deepCopy();
-                request.put("label", scenario.path("name").asText());
+                ObjectNode request = (ObjectNode) scenario.deepCopy();
+                request.put("label", scenario.path("name").asString());
                 request.remove(List.of("id", "name"));
                 if (o.count() != null) request.put("count", o.count());
                 if (o.rate() != null) request.put("rate", o.rate());

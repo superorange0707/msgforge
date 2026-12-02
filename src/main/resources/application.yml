@@ -1,4 +1,8 @@
 spring:
+  jackson:
+    # The JSON the API answers with and msgforge.json is written in stay as they were before Jackson 3: same field
+    # order, dates as text, and a field the code does not know is ignored rather than refused.
+    use-jackson2-defaults: true
   web:
     resources:
       cache:

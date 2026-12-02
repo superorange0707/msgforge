@@ -77,7 +77,7 @@ public class DryRunType implements TransportType {
         if (text.isEmpty()) return "empty";
         try {
             if (text.startsWith("{") || text.startsWith("[")) {
-                try (var parser = JSON.createParser(text)) {
+                try (var parser = JSON.createParser(tools.jackson.core.ObjectReadContext.empty(), text)) {
                     while (parser.nextToken() != null) {
                         // read to the end: a cut-off document fails on the way
                     }
@@ -96,7 +96,7 @@ public class DryRunType implements TransportType {
         return "not-a-format";
     }
 
-    private static final com.fasterxml.jackson.core.JsonFactory JSON = new com.fasterxml.jackson.core.JsonFactory();
+    private static final tools.jackson.core.json.JsonFactory JSON = new tools.jackson.core.json.JsonFactory();
 
     @Override
     public Sender open(Map<String, String> settings) {

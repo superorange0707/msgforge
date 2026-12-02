@@ -25,8 +25,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * A run as a file: JSON (everything), CSV (the summary, and the series over time), and one HTML page that needs
@@ -78,7 +78,7 @@ public class Reports {
                 case "series" -> seriesCsv(detail);
                 default -> throw new IllegalArgumentException("A report is html, json, csv or series");
             };
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("The report could not be written as JSON");
         }
     }

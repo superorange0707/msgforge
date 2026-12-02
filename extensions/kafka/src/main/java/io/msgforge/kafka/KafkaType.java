@@ -15,6 +15,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.LockSupport;
 
 import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.consumer.CloseOptions;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -113,7 +114,7 @@ public class KafkaType implements TransportType {
             // it would skip whatever the run sent before that poll.
             partitions.forEach(consumer::position);
         } catch (RuntimeException e) {
-            consumer.close(Duration.ofSeconds(1));
+            consumer.close(CloseOptions.timeout(Duration.ofSeconds(1)));
             throw e;
         }
         // check() leaves its question here; the consumer may only be used by the thread that polls it
@@ -158,7 +159,7 @@ public class KafkaType implements TransportType {
                 // and read by check() after it leaves its question, so one of the two always delivers the answer.
                 CompletableFuture<Void> unanswered = asked.getAndSet(null);
                 if (unanswered != null) unanswered.completeExceptionally(ended.get());
-                consumer.close(Duration.ofSeconds(5));
+                consumer.close(CloseOptions.timeout(Duration.ofSeconds(5)));
             }
         }, "msgforge-kafka-receive");
         thread.setDaemon(true);

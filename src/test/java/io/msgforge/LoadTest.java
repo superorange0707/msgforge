@@ -30,15 +30,15 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jms.core.JmsTemplate;
 import org.xml.sax.InputSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Load plans, invalid messages, watched destinations, monitors, reports and metrics. Dry run stands in for the broker. */
 class LoadTest {
 
     private final TemplateEngine engine = new TemplateEngine();
     private final Packs packs = new Packs(new String[] {"packs"});
-    private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
+    private final ObjectMapper json = TestJson.MAPPER;
 
     private static final String ORDER = "{\"id\":\"{{ref=uuid}}\",\"items\":{{int 1 9}},\"note\":\"{{alnum 6}}\"}";
     private static final Runs.Target IN = new Runs.Target("dry-run", "ORDERS.IN"), OUT = new Runs.Target("dry-run", "ORDERS.OUT"),
@@ -98,7 +98,7 @@ class LoadTest {
     }
 
     private Connections store(Path dir, TransportType... types) {
-        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(types), new String[] {"HOME"}, new String[] {"HOME"});
+        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(types), new String[] {"HOME"}, new String[] {"HOME"});
         for (TransportType t : types) {
             if (!t.id().equals("dry-run")) store.save(new Connections.Connection(null, t.label(), t.id(), Map.of(), List.of("Q")));
         }
@@ -337,9 +337,9 @@ class LoadTest {
             String reason = null;
             try {
                 JsonNode order = json.readTree(arrival.body());
-                if (order == null || !order.path("id").isTextual()) reason = "no-id";
+                if (order == null || !order.path("id").isString()) reason = "no-id";
                 else if (!order.path("items").isNumber()) reason = "bad-items";
-                else if (!order.path("note").isTextual()) reason = "bad-note";
+                else if (!order.path("note").isString()) reason = "bad-note";
             } catch (Exception e) {
                 reason = "not-json";
             }
@@ -533,7 +533,7 @@ class LoadTest {
     @Test
     void theDryRunRouteStandsInForASystemThatRejectsWhatIsNotWellFormed(@TempDir Path dir) throws Exception {
         DryRunType dry = new DryRunType();
-        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), new ObjectMapper()), List.of(dry));
+        Connections store = new Connections(new ConfigStore(dir.resolve("c.json").toString(), TestJson.MAPPER), List.of(dry));
         store.save(new Connections.Connection("dry-run", "Dry run", "dry-run", Map.of("route", "ORDERS.IN > ORDERS.OUT, invalid > ORDERS.REJECTED; A>B"), List.of()));
         assertEquals("ORDERS.IN > ORDERS.OUT, invalid > ORDERS.REJECTED; A>B", store.get("dry-run").summary());
         Runs runs = new Runs(packs, engine, store);
@@ -844,7 +844,7 @@ class LoadTest {
                   {"id":"secret","connection":"dry-run","destination":"${PATH}"},
                   null]}""");
         DryRunType dry = new DryRunType();
-        ConfigStore config = new ConfigStore(file.toString(), new ObjectMapper());
+        ConfigStore config = new ConfigStore(file.toString(), TestJson.MAPPER);
         Connections store = new Connections(config, List.of(dry, broker), new String[] {"HOME"});
         Monitors monitors = new Monitors(store, config);
         monitors.retryUnitMillis = 20;   // the waits of 5, 10, 20, 40 and 60 seconds, as so many fiftieths of one
@@ -901,8 +901,8 @@ class LoadTest {
         assertEquals(7, saved.size());
         assertEquals("{\"id\":\"" + byHand.id() + "\",\"name\":\"By hand\",\"connection\":\"dry-run\",\"destination\":\"ORDERS.DEAD\","
                 + "\"buckets\":[{\"name\":\"why\",\"pointer\":null,\"regex\":null,\"header\":\"reason\"}]}", saved.get(6).toString());
-        assertEquals("REJECTS.${HOME}", saved.get(0).get("destination").asText(), "as written, not as resolved");
-        assertEquals("s3cret", json.readTree(file.toFile()).get("connections").get(1).get("settings").get("password").asText(), "the rest of the file is as it was");
+        assertEquals("REJECTS.${HOME}", saved.get(0).get("destination").asString(), "as written, not as resolved");
+        assertEquals("s3cret", json.readTree(file.toFile()).get("connections").get(1).get("settings").get("password").asString(), "the rest of the file is as it was");
         assertFalse(monitors.forget(byHand.id()).saved());
         assertEquals(6, json.readTree(file.toFile()).get("monitors").size());
         assertEquals(7, monitors.list().size(), "forgotten, it goes on watching");
@@ -939,11 +939,11 @@ class LoadTest {
         monitors.stopAll();
 
         // the file as it now is starts the same monitors again; one without a monitors section starts none
-        ConfigStore again = new ConfigStore(file.toString(), new ObjectMapper());
+        ConfigStore again = new ConfigStore(file.toString(), TestJson.MAPPER);
         Monitors restarted = new Monitors(new Connections(again, List.of(dry, broker), new String[] {"HOME"}), again);
         assertEquals(List.of("rejects", "remote", gone.id(), "blank", "secret", kept.id()), restarted.list().stream().map(Monitors.View::id).toList());
         restarted.stopAll();
-        ConfigStore empty = new ConfigStore(dir.resolve("none.json").toString(), new ObjectMapper());
+        ConfigStore empty = new ConfigStore(dir.resolve("none.json").toString(), TestJson.MAPPER);
         assertTrue(new Monitors(new Connections(empty, List.of(dry)), empty).list().isEmpty());
     }
 
@@ -1085,7 +1085,7 @@ class LoadTest {
             public List<Field> fields() { return List.of(new Field("password", "Password", "", false, true)); }
             public Sender open(Map<String, String> settings) { throw new IllegalStateException("connection refused (login " + settings.get("password") + ")"); }
         };
-        Connections other = new Connections(new ConfigStore(dir.resolve("d.json").toString(), new ObjectMapper()), List.of(refusing));
+        Connections other = new Connections(new ConfigStore(dir.resolve("d.json").toString(), TestJson.MAPPER), List.of(refusing));
         String id = other.save(new Connections.Connection(null, "Broker", "down", Map.of("password", "s3cret"), List.of())).id();
         Connections.Status down = other.check(id);
         assertFalse(down.ok());
@@ -1118,7 +1118,7 @@ class LoadTest {
         Files.writeString(file, """
                 {"connections":[{"id":"b","name":"Broker","type":"broker","settings":{"password":"s3cret"},"destinations":[]}],
                  "monitors":[{"id":"rejects","connection":"b","destination":"ORDERS.REJECTED"}]}""");
-        ConfigStore config = new ConfigStore(file.toString(), new ObjectMapper());
+        ConfigStore config = new ConfigStore(file.toString(), TestJson.MAPPER);
         Monitors monitors = new Monitors(new Connections(config, List.of(broker)), config);
         monitors.retryUnitMillis = 5;
 
@@ -1291,7 +1291,7 @@ class LoadTest {
         Runs.Detail detail = runs.detail(run.id(), false);
 
         JsonNode asJson = json.readTree(reports.render(detail, "json"));
-        assertEquals(run.id(), asJson.path("run").path("id").asText());
+        assertEquals(run.id(), asJson.path("run").path("id").asString());
         assertEquals(80, asJson.path("run").path("sent").asInt());
         assertEquals(3, asJson.path("run").path("seed").asInt());
         assertTrue(asJson.path("series").size() >= 1 && asJson.path("watches").size() == 2);

@@ -11,9 +11,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-import com.fasterxml.jackson.core.JsonPointer;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JsonPointer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Counts what arrives on one destination, a reject or dead-letter queue say, and sorts it into buckets by values
@@ -57,7 +58,7 @@ final class Observer {
     public record View(String connection, String destination, long count, double rate, Instant lastAt, Instant since,
                        List<Table> tables, List<Recent> recent, List<String> samples, long total) {}
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
 
     private final String connection, destination;
     private final List<Extractor> extractors = new ArrayList<>();
@@ -152,7 +153,7 @@ final class Observer {
                 }
             } else if (pointer != null) {
                 JsonNode at = json == null ? null : json.at(pointer);
-                if (at != null && !at.isMissingNode() && !at.isNull()) found = at.isValueNode() ? at.asText() : at.isArray() ? "[…]" : "{…}";
+                if (at != null && !at.isMissingNode() && !at.isNull()) found = at.isValueNode() ? at.asString() : at.isArray() ? "[…]" : "{…}";
             } else {
                 if (slow >= 3) return TOO_SLOW;
                 try {

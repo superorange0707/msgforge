@@ -15,6 +15,6 @@ dependencies {
     implementation 'org.eclipse.paho:org.eclipse.paho.mqttv5.client:1.2.5'
 
     // an embedded broker that speaks both versions
-    testImplementation 'org.apache.activemq:artemis-server'
-    testImplementation 'org.apache.activemq:artemis-mqtt-protocol'
+    testImplementation 'org.apache.artemis:artemis-server'
+    testImplementation 'org.apache.artemis:artemis-mqtt-protocol'
 }

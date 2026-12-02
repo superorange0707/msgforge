@@ -26,6 +26,6 @@ dependencies {
 
     compileOnly 'jakarta.jms:jakarta.jms-api'          // provided by msgforge at run time, like TransportType
     testImplementation 'jakarta.jms:jakarta.jms-api'
-    testImplementation 'org.apache.activemq:artemis-server'
-    testImplementation 'org.apache.activemq:artemis-amqp-protocol'
+    testImplementation 'org.apache.artemis:artemis-server'
+    testImplementation 'org.apache.artemis:artemis-amqp-protocol'
 }

@@ -22,8 +22,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -33,8 +33,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 
 /** The application as it starts: real beans, the Kafka plugin from its jar, a saved file with awkward entries in it. */
@@ -163,15 +163,15 @@ class ApiTest {
     @Test
     void aConnectionWhoseTypeIsNotInstalledShowsNoSettingsAndFailsReadably() throws Exception {
         JsonNode gone = null;
-        for (JsonNode c : json.readTree(connections())) if (c.get("id").asText().equals("gone")) gone = c;
-        assertEquals("rabbit (not installed)", gone.get("typeLabel").asText());
+        for (JsonNode c : json.readTree(connections())) if (c.get("id").asString().equals("gone")) gone = c;
+        assertEquals("rabbit (not installed)", gone.get("typeLabel").asString());
         assertTrue(gone.get("settings").isEmpty() && gone.get("secretsSet").isEmpty(), gone.toString());
         assertFalse(connections().contains("S3CRET-GONE"));
 
         sent(post("/api/runs"), "{\"pack\":\"demo\",\"template\":\"order.json\",\"connection\":\"gone\",\"destination\":\"Q\",\"count\":1}");
         JsonNode run = lastRun();
-        assertEquals("FAILED", run.get("status").asText());
-        assertTrue(run.get("error").asText().contains("\"rabbit\", which is not installed"), run.toString());
+        assertEquals("FAILED", run.get("status").asString());
+        assertTrue(run.get("error").asString().contains("\"rabbit\", which is not installed"), run.toString());
         mvc.perform(body(post("/api/runs"), "{\"pack\":\"demo\",\"template\":\"order.json\",\"connection\":\"dry-run\",\"destination\":\"Q\",\"count\":1,"
                 + "\"expect\":{\"connection\":\"gone\",\"destination\":\"Q\"}}")).andExpect(status().isBadRequest());
     }
@@ -214,14 +214,14 @@ class ApiTest {
         try {
             String url = "http://127.0.0.1:" + echo.getAddress().getPort();
             JsonNode saved = sent(post("/api/connections"), "{\"name\":\"Api\",\"type\":\"http\",\"settings\":{\"url\":\"" + url + "\",\"authorization\":\"Bearer ST0RED\"},\"destinations\":[\"x\"]}");
-            String id = saved.get("id").asText();
+            String id = saved.get("id").asString();
             assertEquals("[\"authorization\"]", saved.get("secretsSet").toString());
             assertFalse(saved.toString().contains("ST0RED"));
 
             // the broker's own error quotes the secret; what the run reports does not
             sent(post("/api/runs"), "{\"pack\":\"demo\",\"template\":\"order.json\",\"connection\":\"" + id + "\",\"destination\":\"x\",\"count\":1}");
             JsonNode run = lastRun();
-            assertEquals("HTTP 500: you sent ***", run.get("error").asText());
+            assertEquals("HTTP 500: you sent ***", run.get("error").asString());
 
             // renaming or changing destinations keeps the secret
             JsonNode renamed = sent(put("/api/connections/" + id), "{\"name\":\"Api 2\",\"type\":\"http\",\"settings\":{\"url\":\"" + url + "\"},\"destinations\":[\"y\"]}");
@@ -230,7 +230,7 @@ class ApiTest {
             String elsewhere = "{\"name\":\"Api 2\",\"type\":\"http\",\"settings\":{\"url\":\"http://127.0.0.1:1\"%s},\"destinations\":[\"y\"]}";
             mvc.perform(body(put("/api/connections/" + id), elsewhere.formatted(""))).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error").value("Re-enter Authorization header: the connection's settings changed"));
-            assertTrue(sent(post("/api/connections/test"), "{\"id\":\"" + id + "\"," + elsewhere.formatted("").substring(1)).get("error").asText().startsWith("Re-enter"));
+            assertTrue(sent(post("/api/connections/test"), "{\"id\":\"" + id + "\"," + elsewhere.formatted("").substring(1)).get("error").asString().startsWith("Re-enter"));
             assertTrue(connections().contains(url), "the refused edit changed nothing");
             assertEquals("[\"authorization\"]", sent(put("/api/connections/" + id), elsewhere.formatted(",\"authorization\":\"Bearer N3W\"")).get("secretsSet").toString());
             assertEquals("[]", sent(put("/api/connections/" + id), elsewhere.formatted(",\"authorization\":\"\"").replace(":1\"", ":2\"")).get("secretsSet").toString());
@@ -238,7 +238,7 @@ class ApiTest {
             // another type has a setting of the same name; the stored password does not move over to it
             JsonNode mq = sent(post("/api/connections"), "{\"name\":\"MQ\",\"type\":\"ibm-mq\",\"settings\":{\"hosts\":\"h\",\"channel\":\"c\",\"password\":\"MQPA55\"}}");
             assertEquals("[\"password\"]", mq.get("secretsSet").toString());
-            JsonNode asKafka = sent(put("/api/connections/" + mq.get("id").asText()), "{\"name\":\"MQ\",\"type\":\"kafka\",\"settings\":{\"bootstrap\":\"127.0.0.1:1\"}}");
+            JsonNode asKafka = sent(put("/api/connections/" + mq.get("id").asString()), "{\"name\":\"MQ\",\"type\":\"kafka\",\"settings\":{\"bootstrap\":\"127.0.0.1:1\"}}");
             assertEquals("[]", asKafka.get("secretsSet").toString());
 
             String everything = connections() + mvc.perform(get("/api/runs")).andReturn().getResponse().getContentAsString();
@@ -321,7 +321,7 @@ class ApiTest {
         mvc.perform(body(post("/api/scenarios"), scenario.formatted(1, 5, 0, 0))).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Timeout must be 1 to 600 seconds"));
         // its pack and connection are not: it can be prepared before they exist
-        String id = sent(post("/api/scenarios"), scenario.formatted(1, 5, 0, 10)).get("id").asText();
+        String id = sent(post("/api/scenarios"), scenario.formatted(1, 5, 0, 10)).get("id").asString();
         mvc.perform(body(put("/api/scenarios/" + id), scenario.formatted(1, 2000000000, 0, 10))).andExpect(status().isBadRequest());
         mvc.perform(delete("/api/scenarios/" + id)).andExpect(status().isOk());
     }
@@ -331,10 +331,10 @@ class ApiTest {
         JsonNode packs = json.readTree(mvc.perform(get("/api/packs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         JsonNode broken = null, demo = null;
         for (JsonNode p : packs) {
-            if (p.get("id").asText().equals("broken")) broken = p;
-            if (p.get("id").asText().equals("demo")) demo = p;
+            if (p.get("id").asString().equals("broken")) broken = p;
+            if (p.get("id").asString().equals("demo")) demo = p;
         }
-        assertTrue(broken.get("error").asText().startsWith("broken/pack.yml is not valid YAML"), broken.toString());
+        assertTrue(broken.get("error").asString().startsWith("broken/pack.yml is not valid YAML"), broken.toString());
         assertTrue(broken.get("templates").isEmpty());
         assertTrue(demo.get("error").isNull() && demo.get("templates").size() == 3, demo.toString());
         mvc.perform(body(post("/api/preview"), "{\"pack\":\"broken\",\"body\":\"x\"}")).andExpect(status().isBadRequest());
@@ -349,7 +349,7 @@ class ApiTest {
     @Test
     void theMessageListLeavesBodiesOutAndOneMessageHasItsBody() throws Exception {
         String id = sent(post("/api/runs"), "{\"pack\":\"demo\",\"template\":\"order.json\",\"body\":\"B0DY-{{seq}}\",\"connection\":\"dry-run\",\"destination\":\"Q\",\"count\":2,"
-                + "\"headers\":{\"trace\":\"T-{{seq}}\"}}").get("id").asText();
+                + "\"headers\":{\"trace\":\"T-{{seq}}\"}}").get("id").asString();
         lastRun();
         String list = mvc.perform(get("/api/messages")).andExpect(status().isOk()).andExpect(jsonPath("$[0].runId").value(id))
                 .andExpect(jsonPath("$[0].n").value(2)).andExpect(jsonPath("$[0].destination").value("Q")).andReturn().getResponse().getContentAsString();
@@ -362,7 +362,7 @@ class ApiTest {
     void onlyTheSettingsATypeDeclaresAreShown() throws Exception {
         // the file has a misspelt key and one from an older version of the type; both hold passwords
         JsonNode typo = null;
-        for (JsonNode c : json.readTree(connections())) if (c.get("id").asText().equals("typo")) typo = c;
+        for (JsonNode c : json.readTree(connections())) if (c.get("id").asString().equals("typo")) typo = c;
         assertEquals("{\"hosts\":\"mq1\",\"channel\":\"C\"}", typo.get("settings").toString());
         assertEquals("[\"password\"]", typo.get("secretsSet").toString());
     }
@@ -444,10 +444,10 @@ class ApiTest {
         String id = sent(post("/api/runs"), """
                 {"label":"Nightly <soak>","pack":"demo","template":"order.json","connection":"dry-run","destination":"LOAD.IN","count":60,"rate":0,"timeoutSeconds":1,
                  "load":{"senders":2},"invalid":{"percent":50,"kinds":["empty","field-removed"]},"seed":7,
-                 "watches":[{"connection":"dry-run","destination":"LOAD.IN","buckets":[{"pointer":"/currency"},{"name":"has id","regex":"orderId"}]}]}""").get("id").asText();
+                 "watches":[{"connection":"dry-run","destination":"LOAD.IN","buckets":[{"pointer":"/currency"},{"name":"has id","regex":"orderId"}]}]}""").get("id").asString();
         JsonNode run = lastRun();
-        assertEquals(id, run.get("id").asText());
-        assertEquals("DONE", run.get("status").asText());
+        assertEquals(id, run.get("id").asString());
+        assertEquals("DONE", run.get("status").asString());
         assertEquals(60, run.get("sent").asInt());
         assertEquals(0, run.get("failed").asInt());
         assertEquals(7, run.get("seed").asInt());
@@ -459,11 +459,11 @@ class ApiTest {
         assertTrue(run.get("verdict").isNull(), "nothing to verify, nothing failed");
 
         JsonNode detail = json.readTree(mvc.perform(get("/api/runs/" + id)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertEquals(id, detail.get("run").get("id").asText());
+        assertEquals(id, detail.get("run").get("id").asString());
         assertEquals(60, detail.get("series").get(0).get("sent").asInt());
         JsonNode watch = detail.get("watches").get(0);
-        assertEquals("/currency", watch.get("tables").get(0).get("name").asText());
-        assertEquals("has id", watch.get("tables").get(1).get("name").asText());
+        assertEquals("/currency", watch.get("tables").get(0).get("name").asString());
+        assertEquals("has id", watch.get("tables").get(1).get("name").asString());
         assertEquals(60, watch.get("tables").get(0).get("values").findValues("count").stream().mapToInt(JsonNode::asInt).sum());
         assertTrue(watch.get("recent").size() == 50 && watch.get("samples").size() == 3, "the newest 50 arrivals without their bodies, and three bodies as a sample");
         // the Sent list says which fault a message was given
@@ -493,15 +493,15 @@ class ApiTest {
         JsonNode saved = null;
         for (int i = 0; i < 100 && saved == null; i++) {
             for (JsonNode r : json.readTree(mvc.perform(get("/api/reports")).andExpect(jsonPath("$.enabled").value(true)).andReturn().getResponse().getContentAsString()).get("reports")) {
-                if (r.get("id").asText().equals(id)) saved = r;
+                if (r.get("id").asString().equals(id)) saved = r;
             }
             Thread.sleep(20);
         }
-        assertEquals("Nightly-soak", saved.get("label").asText());
+        assertEquals("Nightly-soak", saved.get("label").asString());
         assertEquals(4, saved.get("files").size());
-        mvc.perform(get("/api/reports/" + saved.get("files").get(0).asText())).andExpect(status().isOk())
+        mvc.perform(get("/api/reports/" + saved.get("files").get(0).asString())).andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", containsString("attachment"))).andExpect(content().string(containsString("Nightly &lt;soak&gt;")));
-        mvc.perform(get("/api/reports/" + saved.get("files").get(2).asText())).andExpect(status().isOk()).andExpect(content().string(containsString("sent,60")));
+        mvc.perform(get("/api/reports/" + saved.get("files").get(2).asString())).andExpect(status().isOk()).andExpect(content().string(containsString("sent,60")));
         mvc.perform(get("/api/reports/msgforge.json")).andExpect(status().isNotFound());
         mvc.perform(get("/api/reports/msgforge-20260101-000000000-0000000a-x.html")).andExpect(status().isNotFound());
     }
@@ -513,11 +513,11 @@ class ApiTest {
                 {"pack":"demo","template":"order.json","connection":"dry-run","destination":"V.IN","count":40,"expect":{"connection":"dry-run","destination":"V.IN"},
                  "timeoutSeconds":1,"headers":{"ref":"{{ref}}"},"body":"{\\"id\\":\\"{{ref=uuid}}\\"}","match":"{{ref}}","invalid":{"percent":50,"kinds":["empty"]},"seed":1}""");
         JsonNode run = lastRun();
-        assertEquals("FAIL", run.get("verdict").asText());
+        assertEquals("FAIL", run.get("verdict").asString());
         assertEquals(2, run.get("checks").size());
         JsonNode invalid = run.get("checks").get(1);
         assertTrue(invalid.get("invalid").asBoolean());
-        assertEquals("nowhere", invalid.get("expected").asText());
+        assertEquals("nowhere", invalid.get("expected").asString());
         assertEquals(invalid.get("sent").asInt(), invalid.get("accepted").asInt());
         assertEquals(run.get("checks").get(0).get("sent").asInt(), run.get("checks").get(0).get("arrived").asInt());
 
@@ -526,7 +526,7 @@ class ApiTest {
                 {"pack":"demo","template":"order.json","connection":"dry-run","destination":"V.IN","count":40,"expect":{"connection":"dry-run","destination":"V.IN"},
                  "timeoutSeconds":1,"invalid":{"percent":50,"kinds":["empty","garbage"]},"seed":1}""");
         JsonNode blind = lastRun();
-        assertEquals("FAIL", blind.get("verdict").asText());
+        assertEquals("FAIL", blind.get("verdict").asString());
         assertEquals(blind.get("checks").get(1).get("sent").asInt(), blind.get("checks").get(1).get("unrecognised").asInt());
         assertEquals(0, blind.get("checks").get(1).get("arrived").asInt());
 
@@ -553,12 +553,12 @@ class ApiTest {
         mvc.perform(body(post("/api/runs"), run1.formatted("5", ",\"watches\":[{\"connection\":\"nope\",\"destination\":\"W\"}]"))).andExpect(status().isNotFound());
 
         // a body as typed, with no pack and no template
-        String raw = sent(post("/api/runs"), "{\"raw\":true,\"body\":\"{{uuid}} as typed\",\"headers\":{\"h\":\"{{seq}}\"},\"connection\":\"dry-run\",\"destination\":\"Q\",\"count\":1}").get("id").asText();
+        String raw = sent(post("/api/runs"), "{\"raw\":true,\"body\":\"{{uuid}} as typed\",\"headers\":{\"h\":\"{{seq}}\"},\"connection\":\"dry-run\",\"destination\":\"Q\",\"count\":1}").get("id").asString();
         lastRun();
         mvc.perform(get("/api/messages/" + raw + "/1/0")).andExpect(jsonPath("$.body").value("{{uuid}} as typed")).andExpect(jsonPath("$.headers.h").value("{{seq}}"))
                 .andExpect(jsonPath("$.template").value("raw"));
         // as the console sends it, with the template that was open: still listed as raw, it is not that template's text
-        String typed = sent(post("/api/runs"), "{\"raw\":true,\"pack\":\"demo\",\"template\":\"order.json\",\"body\":\"typed\",\"connection\":\"dry-run\",\"destination\":\"Q\",\"count\":1}").get("id").asText();
+        String typed = sent(post("/api/runs"), "{\"raw\":true,\"pack\":\"demo\",\"template\":\"order.json\",\"body\":\"typed\",\"connection\":\"dry-run\",\"destination\":\"Q\",\"count\":1}").get("id").asString();
         assertEquals("[\"raw\"]", lastRun().get("templates").toString());
         mvc.perform(get("/api/messages/" + typed + "/1/0")).andExpect(jsonPath("$.template").value("raw"));
         // a run opening its connection is noted as that connection's state, like a check
@@ -572,18 +572,18 @@ class ApiTest {
                  "count":0,"rate":400,"timeoutSeconds":1,"load":{"rampUpSeconds":1,"durationSeconds":1,"senders":2},"invalid":{"percent":10,"kinds":["truncated"]},"seed":99,
                  "watches":[{"connection":"dry-run","destination":"S.${HOME}","buckets":[{"header":"origin"}]}]}""";
         JsonNode saved = sent(post("/api/scenarios"), scenario);
-        String id = saved.get("id").asText();
+        String id = saved.get("id").asString();
         assertEquals(1, saved.get("load").get("rampUpSeconds").asInt());
         assertEquals(99, saved.get("seed").asInt());
-        assertEquals("truncated", saved.get("invalid").get("kinds").get(0).asText());
-        assertEquals("origin", saved.get("watches").get(0).get("buckets").get(0).get("header").asText());
+        assertEquals("truncated", saved.get("invalid").get("kinds").get(0).asString());
+        assertEquals("origin", saved.get("watches").get(0).get("buckets").get(0).get("header").asString());
         String file = Files.readString(dir.resolve("msgforge.json"));
         assertTrue(file.contains("\"durationSeconds\" : 1") && file.contains("S.${HOME}"), "saved as written: " + file);
 
         mvc.perform(post("/api/scenarios/" + id + "/run")).andExpect(status().isOk()).andExpect(jsonPath("$.count").value(0)).andExpect(jsonPath("$.durationSeconds").value(1));
         JsonNode run = lastRun();
-        assertEquals("DONE", run.get("status").asText());
-        assertEquals("S.${HOME}", run.get("targets").get(0).get("destination").asText(), "shown as written, sent to the name it stands for");
+        assertEquals("DONE", run.get("status").asString());
+        assertEquals("S.${HOME}", run.get("targets").get(0).get("destination").asString(), "shown as written, sent to the name it stands for");
         assertTrue(run.get("sent").asInt() > 20 && run.get("sent").asInt() <= 201, "400 a second reached over the one second it ran: " + run.get("sent"));
         assertEquals(run.get("sent").asInt(), run.get("watched").get(0).get("count").asInt(), "the watch resolved to the same destination");
         assertEquals(99, run.get("seed").asInt());
@@ -598,7 +598,7 @@ class ApiTest {
 
     private JsonNode monitor(String id) throws Exception {
         for (JsonNode m : json.readTree(mvc.perform(get("/api/monitors")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString())) {
-            if (m.get("id").asText().equals(id)) return m;
+            if (m.get("id").asString().equals(id)) return m;
         }
         return null;
     }
@@ -607,70 +607,70 @@ class ApiTest {
     void savedMonitorsStartWithTheApplicationAndShareADestinationWithARun() throws Exception {
         // from the file: one that listens, and one whose connection cannot receive, which is listed as down and did not stop the start
         JsonNode always = null;
-        for (int i = 0; i < 250 && (always == null || !always.get("state").asText().equals("up")); i++) {
+        for (int i = 0; i < 250 && (always == null || !always.get("state").asString().equals("up")); i++) {
             Thread.sleep(20);
             always = monitor("always");
         }
-        assertEquals("up", always.get("state").asText());
-        assertEquals("Rejected", always.get("name").asText());
+        assertEquals("up", always.get("state").asString());
+        assertEquals("Rejected", always.get("name").asString());
         assertTrue(always.get("saved").asBoolean());
         JsonNode orphan = monitor("orphan");
-        for (int i = 0; i < 250 && !orphan.get("state").asText().equals("down"); i++) {
+        for (int i = 0; i < 250 && !orphan.get("state").asString().equals("down"); i++) {
             Thread.sleep(20);
             orphan = monitor("orphan");
         }
-        assertEquals("Cannot receive: Old broker is a rabbit (not installed) connection, which cannot receive.", orphan.get("error").asText());
+        assertEquals("Cannot receive: Old broker is a rabbit (not installed) connection, which cannot receive.", orphan.get("error").asString());
         assertFalse(orphan.get("retryAt").isNull());
 
         // a run that expects its invalid messages on the monitored destination is not refused: both see every reject
         long before = always.get("watch").get("count").asLong();
         sent(post("/api/connections"), "{\"name\":\"Routed\",\"type\":\"dry-run\",\"settings\":{\"route\":\"SHARED.IN > SHARED.OUT, invalid > ALWAYS.REJECTED\"}}");
         String routed = null;
-        for (JsonNode c : json.readTree(connections())) if (c.get("name").asText().equals("Routed")) routed = c.get("id").asText();
+        for (JsonNode c : json.readTree(connections())) if (c.get("name").asString().equals("Routed")) routed = c.get("id").asString();
         sent(post("/api/runs"), """
                 {"pack":"demo","template":"order.json","connection":"%s","destination":"SHARED.IN","count":60,"seed":8,"timeoutSeconds":5,
                  "expect":{"connection":"dry-run","destination":"SHARED.OUT"},
                  "invalid":{"percent":40,"kinds":["empty","truncated"],"expect":{"connection":"dry-run","destination":"ALWAYS.REJECTED"}}}""".formatted(routed));
         JsonNode run = lastRun();
-        assertEquals("PASS", run.get("verdict").asText(), run.toString());
+        assertEquals("PASS", run.get("verdict").asString(), run.toString());
         int rejected = run.get("checks").get(1).get("arrived").asInt();
         assertTrue(rejected > 10, run.toString());
         always = monitor("always");
         assertEquals(before + rejected, always.get("watch").get("count").asLong(), "the monitor counted the rejects the run was matching");
         assertEquals(rejected, always.get("watch").get("tables").get(0).get("values").findValues("count").stream().mapToInt(JsonNode::asInt).sum());
-        assertEquals("up", always.get("state").asText(), "and is still listening after the run has ended");
+        assertEquals("up", always.get("state").asString(), "and is still listening after the run has ended");
         mvc.perform(delete("/api/connections/" + routed)).andExpect(status().isOk());
     }
 
     @Test
     void aMonitorIsStartedSavedResetAndStoppedOverTheApi() throws Exception {
         JsonNode monitor = sent(post("/api/monitors"), "{\"name\":\"Late ones\",\"connection\":\"dry-run\",\"destination\":\"MON.Q\",\"buckets\":[{\"header\":\"kind\"},{\"pointer\":\"/site\"}]}");
-        String id = monitor.get("id").asText();
-        assertEquals("MON.Q", monitor.get("watch").get("destination").asText());
-        assertEquals("up", monitor.get("state").asText());
+        String id = monitor.get("id").asString();
+        assertEquals("MON.Q", monitor.get("watch").get("destination").asString());
+        assertEquals("up", monitor.get("state").asString());
         assertFalse(monitor.get("saved").asBoolean());
         sent(post("/api/runs"), "{\"pack\":\"demo\",\"template\":\"order.json\",\"body\":\"{\\\"site\\\":\\\"north-1\\\"}\",\"connection\":\"dry-run\",\"destination\":\"MON.Q\",\"count\":3,"
                 + "\"headers\":{\"kind\":\"late\"}}");
         lastRun();
         JsonNode counted = monitor(id);
         assertEquals(3, counted.get("watch").get("count").asInt());
-        assertEquals("late", counted.get("watch").get("tables").get(0).get("values").get(0).get("value").asText());
-        assertEquals("north-1", counted.get("watch").get("tables").get(1).get("values").get(0).get("value").asText());
+        assertEquals("late", counted.get("watch").get("tables").get(0).get("values").get(0).get("value").asString());
+        assertEquals("north-1", counted.get("watch").get("tables").get(1).get("values").get(0).get("value").asString());
         assertEquals(18, counted.get("watch").get("recent").get(0).get("bytes").asInt());
-        assertEquals("{\"site\":\"north-1\"}", counted.get("watch").get("samples").get(0).asText());
+        assertEquals("{\"site\":\"north-1\"}", counted.get("watch").get("samples").get(0).asString());
 
         // kept in the file, taken out again, and removed with the monitor when it is stopped while saved
         mvc.perform(put("/api/monitors/" + id + "/saved")).andExpect(status().isOk()).andExpect(jsonPath("$.saved").value(true));
         JsonNode file = json.readTree(dir.resolve("msgforge.json").toFile()).get("monitors");
-        assertEquals("Late ones", file.get(file.size() - 1).get("name").asText());
-        assertEquals("kind", file.get(file.size() - 1).get("buckets").get(0).get("header").asText());
+        assertEquals("Late ones", file.get(file.size() - 1).get("name").asString());
+        assertEquals("kind", file.get(file.size() - 1).get("buckets").get(0).get("header").asString());
         mvc.perform(delete("/api/monitors/" + id + "/saved")).andExpect(status().isOk()).andExpect(jsonPath("$.saved").value(false));
         assertFalse(Files.readString(dir.resolve("msgforge.json")).contains("Late ones"));
         mvc.perform(put("/api/monitors/" + id + "/saved")).andExpect(status().isOk());
         mvc.perform(post("/api/monitors/" + id + "/reset")).andExpect(status().isOk()).andExpect(jsonPath("$.watch.count").value(0));
         // stopping a saved monitor only stops it: it stays listed and in the file, and can be started again
         mvc.perform(delete("/api/monitors/" + id)).andExpect(status().isOk());
-        assertEquals("stopped", monitor(id).get("state").asText());
+        assertEquals("stopped", monitor(id).get("state").asString());
         assertTrue(Files.readString(dir.resolve("msgforge.json")).contains("Late ones"));
         mvc.perform(post("/api/monitors/" + id + "/start")).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("up"));
         mvc.perform(delete("/api/monitors/" + id)).andExpect(status().isOk());
@@ -684,7 +684,7 @@ class ApiTest {
         mvc.perform(put("/api/monitors/" + id + "/saved")).andExpect(status().isNotFound());
         assertEquals(null, monitor(id));
         // saved in the same request that starts it
-        String kept = sent(post("/api/monitors"), "{\"connection\":\"dry-run\",\"destination\":\"KEPT.Q\",\"save\":true}").get("id").asText();
+        String kept = sent(post("/api/monitors"), "{\"connection\":\"dry-run\",\"destination\":\"KEPT.Q\",\"save\":true}").get("id").asString();
         assertTrue(Files.readString(dir.resolve("msgforge.json")).contains("KEPT.Q"));
         mvc.perform(delete("/api/monitors/" + kept)).andExpect(status().isOk());
         mvc.perform(delete("/api/monitors/" + kept + "/saved")).andExpect(status().isOk());
@@ -723,10 +723,10 @@ class ApiTest {
 
     @Test
     void aPresetRunsOnTheEnvironmentItIsAskedTo() throws Exception {
-        String a = sent(post("/api/connections"), "{\"name\":\"Env A\",\"type\":\"dry-run\",\"destinations\":[\"${In}\"],\"vars\":{\"In\":\"A.IN\"}}").path("id").asText();
-        String b = sent(post("/api/connections"), "{\"name\":\"Env B\",\"type\":\"dry-run\",\"destinations\":[\"${In}\"],\"vars\":{\"In\":\"B.IN\"}}").path("id").asText();
+        String a = sent(post("/api/connections"), "{\"name\":\"Env A\",\"type\":\"dry-run\",\"destinations\":[\"${In}\"],\"vars\":{\"In\":\"A.IN\"}}").path("id").asString();
+        String b = sent(post("/api/connections"), "{\"name\":\"Env B\",\"type\":\"dry-run\",\"destinations\":[\"${In}\"],\"vars\":{\"In\":\"B.IN\"}}").path("id").asString();
         String s = sent(post("/api/scenarios"), "{\"name\":\"On A\",\"parts\":[{\"pack\":\"demo\",\"template\":\"order.json\",\"weight\":1}],"
-                + "\"targets\":[{\"connection\":\"" + a + "\",\"destination\":\"${In}\"}],\"count\":1,\"rate\":0}").path("id").asText();
+                + "\"targets\":[{\"connection\":\"" + a + "\",\"destination\":\"${In}\"}],\"count\":1,\"rate\":0}").path("id").asString();
         try {
             mvc.perform(post("/api/scenarios/" + s + "/run")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.targets[0].connectionId").value(a)).andExpect(jsonPath("$.targets[0].destination").value("A.IN"));
@@ -783,20 +783,20 @@ class ApiTest {
 
         // names and queues with variables are shown by what they stand for; the request still uses what is written
         JsonNode made = sent(post("/api/connections"), "{\"name\":\"Env ${HOME}\",\"type\":\"dry-run\",\"destinations\":[\"IN.${HOME}\",\"PLAIN\"]}");
-        assertEquals("Env " + System.getenv("HOME"), made.get("title").asText());
-        assertEquals("Env ${HOME}", made.get("name").asText());
-        assertEquals("IN." + System.getenv("HOME"), made.get("queues").get("IN.${HOME}").asText());
+        assertEquals("Env " + System.getenv("HOME"), made.get("title").asString());
+        assertEquals("Env ${HOME}", made.get("name").asString());
+        assertEquals("IN." + System.getenv("HOME"), made.get("queues").get("IN.${HOME}").asString());
         assertEquals(1, made.get("queues").size());
         // and only a variable listed to be shown: one a connection may use is not thereby one the console gives out
         JsonNode kept = sent(post("/api/connections"), "{\"name\":\"${MSGFORGE_CONFIG} ${JAVA_HOME}\",\"type\":\"dry-run\",\"destinations\":[\"${MSGFORGE_CONFIG}\"]}");
-        assertEquals("${MSGFORGE_CONFIG} ${JAVA_HOME}", kept.get("title").asText());
+        assertEquals("${MSGFORGE_CONFIG} ${JAVA_HOME}", kept.get("title").asString());
         assertEquals(0, kept.get("queues").size());
-        mvc.perform(delete("/api/connections/" + kept.get("id").asText())).andExpect(status().isOk());
-        mvc.perform(delete("/api/connections/" + made.get("id").asText())).andExpect(status().isOk());
+        mvc.perform(delete("/api/connections/" + kept.get("id").asString())).andExpect(status().isOk());
+        mvc.perform(delete("/api/connections/" + made.get("id").asString())).andExpect(status().isOk());
 
         // a run with an override that is an expression: each message gets a value from the narrower range
         String id = sent(post("/api/runs"), "{\"pack\":\"demo\",\"template\":\"order.json\",\"connection\":\"dry-run\",\"destination\":\"Q\",\"count\":3,"
-                + "\"vars\":{\"currency\":\"{{pick JPY}}\",\"customer\":\"Plain Name\"}}").get("id").asText();
+                + "\"vars\":{\"currency\":\"{{pick JPY}}\",\"customer\":\"Plain Name\"}}").get("id").asString();
         lastRun();
         mvc.perform(get("/api/messages/" + id + "/1/0")).andExpect(jsonPath("$.body", containsString("\"currency\": \"JPY\""))).andExpect(jsonPath("$.body", containsString("\"customer\": \"Plain Name\"")));
     }

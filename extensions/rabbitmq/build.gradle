@@ -13,6 +13,8 @@ apply from: rootProject.file('extensions/plugin.gradle')
 dependencies {
     implementation('com.rabbitmq:amqp-client') {
         exclude group: 'org.slf4j'                    // logging goes through msgforge's own slf4j
+        // Netty is an I/O layer the client offers besides its own sockets, used only when asked for; the plugin does not ask
+        exclude group: 'io.netty'
     }
     testImplementation 'org.mockito:mockito-core'
 }
