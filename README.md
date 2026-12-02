@@ -20,14 +20,14 @@ Connections, scenarios and packs are then kept in `$(brew --prefix)/var/msgforge
 From a release: unzip `msgforge-<version>.zip` and start it. The zip holds the application, the bundled packs and the plugins.
 
 ```bash
-msgforge-0.3.0/bin/msgforge
+msgforge-0.4.0/bin/msgforge
 ```
 
-On Windows it is `bin\msgforge.bat`. It needs Java 17 or newer, found on the `PATH` or through `JAVA_HOME`. `packs/`, `plugins/` and `msgforge.json` are the ones in the unzipped folder; the scripts go there first, and so should you if you run `java -jar msgforge.jar` yourself.
+On Windows it is `bin\msgforge.bat`. It needs Java 17 or newer (17 and 21 are tested), found on the `PATH` or through `JAVA_HOME`. `packs/`, `plugins/` and `msgforge.json` are the ones in the unzipped folder; the scripts go there first, and so should you if you run `java -jar msgforge.jar` yourself.
 
 When it is up it prints the address to open, and `bin/msgforge --help` lists the settings.
 
-From source (the build is set up to fetch JDK 17 when the machine only has another version):
+From source, with JDK 17 or newer (the build uses the JDK it runs on and fetches no other; the jars are Java 17 bytecode either way):
 
 ```bash
 ./gradlew bootRun     # run it
@@ -239,7 +239,7 @@ msgforge has no login: anyone who can reach the port can send messages with the 
 
 A pack folder msgforge may not write to (mounted read-only, or owned by another user) can be used but not changed; the console says the pack is read-only.
 
-The image has been tried by hand (Docker 28 on arm64), most recently with the quick start: non-root process, the application read-only to it, packs and `msgforge.json` seeded onto the volume, the Kafka plugin loaded, edits and connections kept across a restart, `docker stop` in under a second, and with a read-only root file system. There is no automated test for it. [docs/deploy.md](docs/deploy.md) covers a shared instance, a proxy with sign-on and Kubernetes.
+The image runs on `eclipse-temurin:21-jre` from 0.4.0 (17 before). The 0.3.1 image on Java 17 has been tried by hand (Docker 28 on arm64), with the quick start: non-root process, the application read-only to it, packs and `msgforge.json` seeded onto the volume, the Kafka plugin loaded, edits and connections kept across a restart, `docker stop` in under a second, and with a read-only root file system. The 0.4.0 image on Java 21 has not been tried that way yet. There is no automated test for it. [docs/deploy.md](docs/deploy.md) covers a shared instance, a proxy with sign-on and Kubernetes.
 
 ## Sending to several brokers at once
 
@@ -378,7 +378,7 @@ The last two are Java. Either add the class to this project as a Spring bean, or
 ./gradlew :extensions:kafka:installPlugin
 ```
 
-That builds the jar into `plugins/` for running from source (the release zip and the image already have it there); restart msgforge and Kafka appears in the Type dropdown. The destination is the topic. A header named `key` becomes the record key and every other header becomes a record header. It can also receive, for expectations.
+That builds the jar into `plugins/` for running from source (the release zip and the image already have it there); restart msgforge and Kafka appears in the Type dropdown. The destination is the topic. A header named `key` becomes the record key and every other header becomes a record header. It can also receive, for expectations. The client inside is Kafka 4.2's, which works with brokers from Kafka 2.1 on.
 
 ### A generator
 
@@ -457,7 +457,7 @@ The other plugins have unit tests with their client library mocked or an embedde
 MSGFORGE_IT_RABBITMQ=amqp://127.0.0.1:5672 MSGFORGE_IT_RABBITMQ_USER=… MSGFORGE_IT_RABBITMQ_PASSWORD=… ./gradlew :extensions:rabbitmq:test
 ```
 
-`.github/workflows/ci.yml` runs the same command and is started by hand only.
+`.github/workflows/ci.yml` runs the same command on Java 17 and Java 21 and is started by hand only.
 
 The release zip has no automated test. It is checked by hand before a release: `./gradlew dist`, unzip into an empty folder, start `bin/msgforge` from another directory, and confirm that the console lists the `demo` pack with its three templates and that `GET /api/types` includes `kafka`, `rabbitmq`, `mqtt`, `amqp`, `sqs` and `nats`.
 

@@ -68,7 +68,27 @@ msgforge needs nothing from the internet at run time. Building it does: Gradle, 
 
 - **Release zip.** `./gradlew dist` on a machine that has access gives `build/distributions/msgforge-<version>.zip`, which holds everything: the application, the plugins, the bundled packs and the start scripts. Copy it in; it needs only Java 17 or newer.
 - **Image.** Build the image outside and push it to your internal registry (or `docker save` and `docker load` it). Your own `Dockerfile` then starts `FROM` that internal name, as above.
-- **Building inside.** Point Gradle at your Maven mirror (Artifactory, Nexus) in an init script in `~/.gradle/init.d/`, and mirror `eclipse-temurin:17-jdk` and `eclipse-temurin:17-jre` under the names the `Dockerfile` uses. This has not been tried here.
+- **Building inside.** A JDK 17 or newer (21 is fine) and one Maven repository that mirrors Maven Central (Artifactory, Nexus) are enough: the build fetches no JDK, and the two Gradle plugins it uses (`org.springframework.boot`, `io.spring.dependency-management`) are on Maven Central too. Put this in `~/.gradle/init.d/mirror.gradle`:
+
+  ```groovy
+  def mirror = 'https://repo.example.internal/maven'   // your mirror of Maven Central
+  settingsEvaluated { settings ->
+      settings.pluginManagement.repositories {
+          clear()
+          maven { url = mirror }
+      }
+      settings.dependencyResolutionManagement {
+          repositoriesMode = RepositoriesMode.PREFER_SETTINGS   // the build's own mavenCentral() is ignored
+          repositories {
+              maven { url = mirror }
+          }
+      }
+  }
+  ```
+
+  Gradle prints a line per project that the build's `mavenCentral()` is ignored; that is the init script working. The wrapper itself downloads Gradle from `services.gradle.org` the first time: put the zip named in `gradle/wrapper/gradle-wrapper.properties` on an internal server and point `distributionUrl` there (keep `distributionSha256Sum`), or run with a Gradle 9 you already have. Then `./gradlew dist` (and `./gradlew test`) work as anywhere else. This was tried with JDK 21, an empty Gradle home and every host but the mirror unreachable.
+
+  For the image, mirror `eclipse-temurin:21-jdk` and `eclipse-temurin:21-jre` under the names the `Dockerfile` uses; its build stage runs the same `./gradlew`, so it needs the init script (for example `COPY mirror.gradle /root/.gradle/init.d/` before its `RUN`) and the Gradle zip too. That part has not been tried here.
 
 ## A shared instance
 

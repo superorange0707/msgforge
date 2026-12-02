@@ -2,7 +2,7 @@
 #   docker build -t msgforge .
 #   docker run -p 127.0.0.1:8585:8585 -v msgforge-data:/data msgforge
 
-FROM eclipse-temurin:17-jdk AS build
+FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 COPY . .
 # The JDK's jar tool unpacks the zip, so the image needs no unzip.
@@ -12,7 +12,7 @@ RUN ./gradlew --no-daemon dist \
  && mv msgforge-* msgforge \
  && chmod +x msgforge/bin/msgforge   # jar xf does not keep file modes
 
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:21-jre
 RUN groupadd --system --gid 10001 msgforge \
  && useradd --system --uid 10001 --gid msgforge --home-dir /app msgforge \
  && mkdir /data \
