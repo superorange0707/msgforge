@@ -8,7 +8,7 @@ It ships with IBM MQ and HTTP connection types, a dry-run type that needs no bro
 
 ## Run it
 
-With Homebrew (macOS or Linux), built from source on your machine with OpenJDK 17:
+With Homebrew (macOS or Linux), built from source on your machine with OpenJDK 21:
 
 ```bash
 brew install superorange0707/tap/msgforge
@@ -239,7 +239,7 @@ msgforge has no login: anyone who can reach the port can send messages with the 
 
 A pack folder msgforge may not write to (mounted read-only, or owned by another user) can be used but not changed; the console says the pack is read-only.
 
-The image runs on `eclipse-temurin:21-jre` from 0.4.0 (17 before). The 0.3.1 image on Java 17 has been tried by hand (Docker 28 on arm64), with the quick start: non-root process, the application read-only to it, packs and `msgforge.json` seeded onto the volume, the Kafka plugin loaded, edits and connections kept across a restart, `docker stop` in under a second, and with a read-only root file system. The 0.4.0 image on Java 21 has not been tried that way yet. There is no automated test for it. [docs/deploy.md](docs/deploy.md) covers a shared instance, a proxy with sign-on and Kubernetes.
+The image runs on `eclipse-temurin:21-jre` from 0.4.0 (17 before). The 0.3.1 image on Java 17 has been tried by hand (Docker 28 on arm64), with the quick start: non-root process, the application read-only to it, packs and `msgforge.json` seeded onto the volume, the Kafka plugin loaded, edits and connections kept across a restart, `docker stop` in under a second, and with a read-only root file system. The 0.4.0 image on Java 21 has been tried by hand the same way (Docker 28 on arm64), without the quick start's compose: non-root process, a read-only root file system, the Kafka plugin loaded, data kept across a restart, a scenario passing, `docker stop` in under a second. There is no automated test for it. [docs/deploy.md](docs/deploy.md) covers a shared instance, a proxy with sign-on and Kubernetes.
 
 ## Sending to several brokers at once
 
@@ -460,6 +460,15 @@ MSGFORGE_IT_RABBITMQ=amqp://127.0.0.1:5672 MSGFORGE_IT_RABBITMQ_USER=… MSGFORG
 `.github/workflows/ci.yml` runs the same command on Java 17 and Java 21 and is started by hand only.
 
 The release zip has no automated test. It is checked by hand before a release: `./gradlew dist`, unzip into an empty folder, start `bin/msgforge` from another directory, and confirm that the console lists the `demo` pack with its three templates and that `GET /api/types` includes `kafka`, `rabbitmq`, `mqtt`, `amqp`, `sqs` and `nats`.
+
+## Upgrading
+
+From 0.3 to 0.4 (Spring Boot 4.1, Java 21 image):
+
+- `msgforge.json`, the API and the command line are unchanged; 0.3 files are read and written as before.
+- Kafka: the client is 4.2, which needs brokers from 2.1 on.
+- The image runs on Java 21; the zip still runs on Java 17 or newer, and builds on any JDK from 17 without fetching another.
+- A plugin of your own must not rely on msgforge's Jackson or Spring classes: msgforge now has Jackson 3 and Spring 7, and no Jackson 2. Plugins built against 0.3 that use only the plugin API load unchanged.
 
 ## Licence
 

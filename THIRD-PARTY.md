@@ -11,7 +11,7 @@ In the zip, `licenses/` holds the licence and notice files those jars bring with
 | `spring-boot`, `spring-boot-autoconfigure`, `spring-boot-http-converter`, `spring-boot-jackson`, `spring-boot-servlet`, `spring-boot-tomcat`, `spring-boot-web-server`, `spring-boot-webmvc`, and what the Spring Boot build adds to the application jar: its loader classes and `spring-boot-jarmode-tools` | Spring Boot | Apache-2.0 |
 | `spring-aop`, `spring-beans`, `spring-context`, `spring-core`, `spring-expression`, `spring-jms`, `spring-messaging`, `spring-tx`, `spring-web`, `spring-webmvc` | Spring Framework | Apache-2.0 |
 | `tomcat-embed-core`, `tomcat-embed-el`, `tomcat-embed-websocket` | Apache Tomcat | Apache-2.0; `tomcat-embed-core` lists its other parts in its own licence file |
-| `jackson-core`, `jackson-databind` (Jackson 3), `jackson-annotations` | Jackson | Apache-2.0; `jackson-core` includes FastDoubleParser and Schubfach (both MIT), their licence files are in the jar |
+| `jackson-core`, `jackson-databind` (Jackson 3), `jackson-annotations` | Jackson | Apache-2.0; `jackson-core` includes FastDoubleParser (MIT, with parts under Boost-1.0, MIT and BSD-2-Clause) and Schubfach (MIT); their licence files are in the jar |
 | `commons-logging` | Apache Commons Logging | Apache-2.0 |
 | `micrometer-commons`, `micrometer-observation` | Micrometer | Apache-2.0 |
 | `log4j-api`, `log4j-to-slf4j` | Apache Log4j | Apache-2.0 |
@@ -59,7 +59,7 @@ The IBM MQ client is the property of IBM (Licensed Materials - Property of IBM, 
 | Jars | Project | Licence |
 |---|---|---|
 | `sqs`, `annotations`, `auth`, `aws-core`, `aws-json-protocol`, `checksums`, `checksums-spi`, `endpoints-spi`, `eventstream`, `http-auth`, `http-auth-aws`, `http-auth-aws-eventstream`, `http-auth-spi`, `http-client-spi`, `identity-spi`, `json-utils`, `metrics-spi`, `profiles`, `protocol-core`, `regions`, `retries`, `retries-spi`, `sdk-core`, `url-connection-client`, `utils`, `utils-lite` | AWS SDK for Java 2 | Apache-2.0 |
-| `third-party-jackson-core` | AWS SDK for Java 2 (a repackaged Jackson core) | Apache-2.0; includes FastDoubleParser (MIT), its licence files are in the jar |
+| `third-party-jackson-core` | AWS SDK for Java 2 (a repackaged Jackson core) | Apache-2.0; includes FastDoubleParser (MIT, with parts under Boost-1.0, MIT and BSD-2-Clause) and Schubfach (MIT); their licence files are in the jar |
 | `reactive-streams` | Reactive Streams | MIT-0, text below |
 
 ## In the NATS plugin (`plugins/msgforge-nats-*.jar`)
