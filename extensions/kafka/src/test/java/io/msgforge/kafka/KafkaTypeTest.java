@@ -61,6 +61,7 @@ class KafkaTypeTest {
         assertEquals("a:9092,b:9092", plain.get("bootstrap.servers"));
         assertFalse(plain.containsKey("security.protocol"));
         assertFalse(plain.containsKey("sasl.jaas.config"));
+        assertEquals("0", plain.get("linger.ms"));   // sends one at a time: no waiting for a batch to fill
 
         Properties secured = KafkaType.properties(Map.of("bootstrap", "a:9093", "securityProtocol", "SASL_SSL",
                 "saslMechanism", "SCRAM-SHA-512", "user", "svc", "password", "p\"w", "trustStore", "/certs/t.p12", "trustStorePassword", "tp"));

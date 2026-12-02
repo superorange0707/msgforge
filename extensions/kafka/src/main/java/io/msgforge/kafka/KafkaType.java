@@ -212,6 +212,9 @@ public class KafkaType implements TransportType {
         p.put("max.block.ms", "10000");
         p.put("request.timeout.ms", "10000");
         p.put("delivery.timeout.ms", "30000");
+        // Each send waits for its acknowledgement (sender below), so a batch never fills: waiting for one, as the client does
+        // by default since Kafka 4 (5 ms), would only add that much to every send.
+        p.put("linger.ms", "0");
         put(p, "security.protocol", s.get("securityProtocol"));
         String user = s.getOrDefault("user", "");
         if (!user.isBlank()) {
